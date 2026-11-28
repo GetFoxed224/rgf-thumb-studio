@@ -1,0 +1,1014 @@
+'use strict';
+/* RGF Thumb Studio — a thumbnail maker that works the same on PC and Android.
+   Everything is drawn by code: same settings in = same picture out. No AI edits your photo.
+   The only AI piece is the optional "hold to cut out" tool, which runs on your own device. */
+
+const W = 1280, H = 720;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const clone = o => JSON.parse(JSON.stringify(o));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rad = d => d * Math.PI / 180;
+const normAng = r => ((((r + 180) % 360) + 360) % 360) - 180;
+const hexA = (h, a) => { const n = parseInt((h || '#000000').slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+
+/* ---------- Fonts ---------- f = family, w = normal weight, b = real bold weight, i = has real italic */
+const FONTS = [
+  { f: 'Anton', w: 400 }, { f: 'Bebas Neue', w: 400 }, { f: 'Bangers', w: 400 }, { f: 'Luckiest Guy', w: 400 },
+  { f: 'Titan One', w: 400 }, { f: 'Lilita One', w: 400 }, { f: 'Bowlby One SC', w: 400 }, { f: 'Archivo Black', w: 400 },
+  { f: 'Russo One', w: 400 }, { f: 'Black Ops One', w: 400 }, { f: 'Bungee', w: 400 }, { f: 'Passion One', w: 400, b: 900 },
+  { f: 'Montserrat', w: 700, b: 900, i: 1 }, { f: 'Poppins', w: 700, b: 900, i: 1 }, { f: 'Rubik', w: 700, b: 900, i: 1 },
+  { f: 'Kanit', w: 800, b: 900, i: 1 }, { f: 'Barlow Condensed', w: 700, b: 900, i: 1 }, { f: 'Oswald', w: 500, b: 700 },
+  { f: 'Teko', w: 500, b: 700 }, { f: 'Chakra Petch', w: 700, i: 1 }, { f: 'Fredoka', w: 500, b: 700 },
+  { f: 'Staatliches', w: 400 }, { f: 'Squada One', w: 400 }, { f: 'Alfa Slab One', w: 400 }, { f: 'Righteous', w: 400 },
+  { f: 'Permanent Marker', w: 400 }, { f: 'Press Start 2P', w: 400 }
+];
+const fontInfo = n => FONTS.find(x => x.f === n) || { f: n, w: 400 };
+
+/* ---------- Style packs ---------- widths are a share of the text size, shadow/depth are per 100px of text */
+const BASE = { fill: '#ffffff', grad: false, fill2: '#ffcc00', gradAng: 90, s1c: '#000000', s1w: 0.07, s2c: '#ffffff', s2w: 0,
+  shc: '#000000', sho: 0, shb: 0, shx: 0, shy: 0, dc: '#000000', dw: 0, da: 45,
+  box: false, bline: false, bc: '#e31b23', bpad: 0.25, brad: 0.08, bskew: 0 };
+const P = (name, o) => ({ name, style: { ...BASE, ...o } });
+const PRESETS = [
+  P('Hype Gold', { fill: '#fff35c', grad: true, fill2: '#ff8a00', s1c: '#1a0d00', s1w: 0.06, s2c: '#ffffff', s2w: 0.05, sho: 0.6, shb: 20, shy: 8 }),
+  P('Red Banner', { fill: '#ffffff', s1w: 0, box: true, bc: '#e31b23', bpad: 0.22, brad: 0.08, sho: 0.5, shb: 16, shy: 6 }),
+  P('Ice Blue', { fill: '#e6fdff', grad: true, fill2: '#1f8bff', s1c: '#ffffff', s1w: 0.045, s2c: '#0a1a3a', s2w: 0.06, sho: 0.5, shb: 16, shy: 6 }),
+  P('Yellow on Black', { fill: '#ffe600', s1w: 0, box: true, bline: true, bc: '#000000', bpad: 0.18, brad: 0.03, bskew: -8 }),
+  P('Comic Yellow', { fill: '#ffe600', s1c: '#000000', s1w: 0.09, dc: '#000000', dw: 7, da: 45 }),
+  P('Clean White', { fill: '#ffffff', s1c: '#000000', s1w: 0.05, sho: 0.75, shb: 24, shy: 6 }),
+  P('Fire', { fill: '#fff200', grad: true, fill2: '#ff2a00', s1c: '#000000', s1w: 0.07, sho: 0.6, shb: 18, shy: 6 }),
+  P('Neon Pink', { fill: '#ffe3f9', s1c: '#ff2bd6', s1w: 0.03, shc: '#ff2bd6', sho: 1, shb: 40 }),
+  P('Toxic Green', { fill: '#39ff14', s1c: '#000000', s1w: 0.08, dc: '#003300', dw: 5, da: 60 }),
+  P('Retro Purple', { fill: '#d9a6ff', grad: true, fill2: '#6a00f4', s1c: '#ffffff', s1w: 0.05, s2c: '#1b0033', s2w: 0.05 }),
+  P('Price Tag', { fill: '#e31b23', s1w: 0, box: true, bc: '#ffffff', bpad: 0.2, brad: 0.18, sho: 0.5, shb: 14, shy: 5 }),
+  P('Sticker Red', { fill: '#ff3b3b', s1c: '#ffffff', s1w: 0.09, s2c: '#000000', s2w: 0.025, sho: 0.5, shb: 12, shy: 6 }),
+  P('Cyan Pop', { fill: '#00e5ff', s1c: '#000000', s1w: 0.08, dc: '#003a55', dw: 6, da: 50 }),
+  P('Chrome', { fill: '#ffffff', grad: true, fill2: '#7d8590', s1c: '#111111', s1w: 0.06, sho: 0.6, shb: 16, shy: 6 }),
+  P('White on Black', { fill: '#ffffff', s1w: 0, box: true, bc: '#000000', bpad: 0.22, brad: 0.06 }),
+  P('News Green', { fill: '#22e04b', s1c: '#000000', s1w: 0.08, sho: 0.7, shb: 10, shy: 4 }),
+  P('Orange Blast', { fill: '#ffb000', grad: true, fill2: '#ff5a00', s1c: '#ffffff', s1w: 0.06, s2c: '#000000', s2w: 0.04, dc: '#000000', dw: 4, da: 45 }),
+  P('Purple Box', { fill: '#ffffff', s1w: 0, box: true, bc: '#7b2cff', bpad: 0.22, brad: 0.14, sho: 0.5, shb: 14, shy: 6 })
+];
+
+/* ---------- Storage (IndexedDB, on this device only) ---------- */
+const DB = {
+  db: null,
+  open() {
+    return new Promise((res) => {
+      try {
+        const r = indexedDB.open('rgf-thumb', 1);
+        r.onupgradeneeded = () => { for (const s of ['logos', 'templates', 'styles', 'fonts', 'state']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
+        r.onsuccess = () => { this.db = r.result; res(); };
+        r.onerror = () => res();
+      } catch (e) { res(); }
+    });
+  },
+  tx(store, mode, fn) {
+    return new Promise((res, rej) => {
+      if (!this.db) return res(mode === 'readonly' ? undefined : null);
+      const t = this.db.transaction(store, mode); let out; const q = fn(t.objectStore(store));
+      if (q) q.onsuccess = () => { out = q.result; };
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+    });
+  },
+  async all(s) { return (await this.tx(s, 'readonly', st => st.getAll())) || []; },
+  get(s, id) { return this.tx(s, 'readonly', st => st.get(id)); },
+  put(s, v) { return this.tx(s, 'readwrite', st => st.put(v)); },
+  del(s, id) { return this.tx(s, 'readwrite', st => st.delete(id)); }
+};
+
+/* ---------- State ---------- */
+const S = {
+  bg: { img: null, color: '#1b1b1f', color2: '#5b1fb8', grad: false, x: W / 2, y: H / 2, scale: 1, bright: 100, contrast: 100, sat: 100, blur: 0 },
+  layers: [], sel: null, moveBg: false, safe: false,
+  lastFont: 'Anton', lastStyle: clone(PRESETS[0].style)
+};
+const IMG = new Map();          // image id -> <img>
+let LIB = [];                   // library items {id, name, tags[], blob, added}
+let MYSTYLES = [];
+let photoBlob = null;
+const selLayer = () => S.layers.find(l => l.id === S.sel) || null;
+
+/* ---------- Undo / redo ---------- */
+const hist = { stack: [], i: -1 };
+const snap = () => JSON.stringify({ bg: S.bg, layers: S.layers }, (k, v) => (k[0] === '_' ? undefined : v));
+function commit() {
+  const L = selLayer();
+  if (L && L.type === 'text') { S.lastFont = L.font; S.lastStyle = clone(L.style); }
+  const s = snap();
+  if (hist.stack[hist.i] === s) return;
+  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(s);
+  if (hist.stack.length > 120) hist.stack.shift();
+  hist.i = hist.stack.length - 1;
+  autosave(); renderLayers();
+}
+function restoreSnap(s) {
+  const o = JSON.parse(s); S.bg = o.bg; S.layers = o.layers;
+  if (!selLayer()) S.sel = null;
+  syncUI(); requestDraw(); autosave();
+}
+function undo() { if (hist.i > 0) { hist.i--; restoreSnap(hist.stack[hist.i]); } }
+function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; restoreSnap(hist.stack[hist.i]); } }
+let saveT;
+function autosave() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    DB.put('state', { id: 'current', bg: S.bg, layers: JSON.parse(snap()).layers, photo: photoBlob ? { id: S.bg.img, blob: photoBlob } : null, lastFont: S.lastFont, lastStyle: S.lastStyle }).catch(() => {});
+  }, 700);
+}
+
+/* ---------- Drawing ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const mini = $('#mini'), mctx = mini.getContext('2d');
+let RS = 1, CK = 1, guides = null, isTouch = false;
+const viewScale = () => (cv.clientWidth || W) / W;   // screen px per canvas unit
+
+function setShadow(c, color, alpha, blur, dx, dy) { c.shadowColor = hexA(color, alpha); c.shadowBlur = blur * RS; c.shadowOffsetX = dx * RS; c.shadowOffsetY = dy * RS; }
+function noShadow(c) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetX = 0; c.shadowOffsetY = 0; }
+function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, Math.max(0, Math.min(r, h / 2, w / 2))); }
+
+const fontsAsked = new Set();
+function fontKey(L) { const F = fontInfo(L.font); const wt = L.bold && F.b ? F.b : F.w; const it = L.italic && F.i ? 'italic ' : ''; return { it, wt }; }
+function textFont(L) {
+  const { it, wt } = fontKey(L);
+  const k = `${it}${wt} 40px "${L.font}"`;
+  if (!fontsAsked.has(k)) { fontsAsked.add(k); document.fonts.load(k).then(() => { requestDraw(); }).catch(() => {}); }
+  return `${it}${wt} ${L.size}px "${L.font}"`;
+}
+
+function layoutText(c, L) {
+  c.font = textFont(L);
+  const ls = L.letter || 0; c.letterSpacing = ls + 'px';
+  const txt = (L.upper ? (L.text || '').toUpperCase() : (L.text || '')) || ' ';
+  const lines = txt.split('\n'); const lh = L.size * (L.lineH || 1);
+  const cap = c.measureText('H').actualBoundingBoxAscent || L.size * 0.7;
+  const g = []; let w, h;
+  if (!L.vertical) {
+    const ws = lines.map(t => Math.max(0, c.measureText(t).width - (t.length ? ls : 0)));
+    w = Math.max(10, ...ws); const n = lines.length; h = (n - 1) * lh + cap;
+    const al = L.align || 'center';
+    lines.forEach((t, i) => {
+      const x0 = al === 'left' ? -w / 2 : al === 'right' ? w / 2 - ws[i] : -ws[i] / 2;
+      g.push({ t, x0, cy: (i - (n - 1) / 2) * lh, lw: ws[i] });
+    });
+  } else {
+    const cols = lines.map(t => [...t]); let cw = 0;
+    for (const col of cols) for (const ch of col) cw = Math.max(cw, c.measureText(ch).width - ls);
+    cw = Math.max(cw, L.size * 0.5) * 1.12;
+    const step = lh * 0.95 + ls, n = cols.length, maxLen = Math.max(1, ...cols.map(x => x.length));
+    w = n * cw; h = (maxLen - 1) * step + cap;
+    cols.forEach((col, j) => {
+      const cx = (j - (n - 1) / 2) * cw;
+      col.forEach((ch, k) => { const lw = c.measureText(ch).width - ls; g.push({ t: ch, x0: cx - lw / 2, cy: (k - (col.length - 1) / 2) * step, lw }); });
+    });
+  }
+  return { g, w, h, cap };
+}
+
+function drawText(c, L) {
+  const st = { ...BASE, ...L.style }, F = fontInfo(L.font), sz = L.size, u = sz / 100;
+  c.save();
+  c.translate(L.x, L.y); c.rotate(rad(L.rot || 0));
+  const { g, w, h, cap } = layoutText(c, L);
+  const o1 = st.s1w * sz, o2 = st.s2w * sz, outer = o1 + o2;
+  const fauxI = L.italic && !F.i, fauxB = L.bold && !F.b;
+  const padX = st.box ? st.bpad * sz : 0, padY = st.box ? st.bpad * sz * 0.55 : 0;
+  const ext = outer + (fauxB ? sz * 0.02 : 0) + st.dw * u;
+  L._w = w + 2 * Math.max(ext, padX) + (fauxI ? h * 0.2 : 0) + Math.abs(Math.tan(rad(st.bskew || 0))) * h;
+  L._h = h + 2 * Math.max(ext, padY);
+  const depth = st.dw * u;
+  const hasSh = st.sho > 0 && (st.shb > 0 || st.shx || st.shy);
+  const doSh = () => setShadow(c, st.shc, st.sho, st.shb * u, st.shx * u, st.shy * u);
+
+  if (st.box) {
+    c.save(); if (hasSh) doSh();
+    c.fillStyle = st.bc; c.transform(1, 0, Math.tan(rad(st.bskew || 0)), 1, 0, 0);
+    const r = st.brad * sz;
+    if (st.bline && !L.vertical) { for (const q of g) { if (!q.t.trim()) continue; rr(c, q.x0 - padX, q.cy - cap / 2 - padY, q.lw + 2 * padX, cap + 2 * padY, r); c.fill(); } }
+    else { rr(c, -w / 2 - padX, -h / 2 - padY, w + 2 * padX, h + 2 * padY, r); c.fill(); }
+    c.restore();
+  }
+  if (fauxI) c.transform(1, 0, -0.2, 1, 0, 0);
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineCap = 'round'; c.miterLimit = 2;
+  const ul = L.underline && !L.vertical;
+  const paint = (mode, dx = 0, dy = 0) => {
+    for (const q of g) {
+      const x = q.x0 + dx, y = q.cy + cap / 2 + dy;
+      if (mode === 's') c.strokeText(q.t, x, y); else c.fillText(q.t, x, y);
+      if (ul && q.t.trim()) { const uy = y + sz * 0.1, uh = sz * 0.075; if (mode === 's') c.strokeRect(x, uy, q.lw, uh); else c.fillRect(x, uy, q.lw, uh); }
+    }
+  };
+  let shPending = hasSh && !st.box;
+  const shOnce = () => { if (shPending) doSh(); };
+  const shDone = () => { if (shPending) { noShadow(c); shPending = false; } };
+
+  if (depth > 0) {
+    const steps = Math.ceil(depth), ca = Math.cos(rad(st.da)), sa = Math.sin(rad(st.da));
+    for (let i = steps; i >= 1; i--) {
+      const d = depth * i / steps; shOnce();
+      if (outer > 0) { c.strokeStyle = st.dc; c.lineWidth = 2 * outer; paint('s', ca * d, sa * d); }
+      c.fillStyle = st.dc; paint('f', ca * d, sa * d); shDone();
+    }
+  }
+  if (o2 > 0) { shOnce(); c.strokeStyle = st.s2c; c.lineWidth = 2 * outer; paint('s'); shDone(); }
+  if (o1 > 0) { shOnce(); c.strokeStyle = st.s1c; c.lineWidth = 2 * o1; paint('s'); shDone(); }
+  let fs = st.fill;
+  if (st.grad) { const a = rad(st.gradAng), dx = Math.cos(a) * w / 2, dy = Math.sin(a) * h / 2; const gr = c.createLinearGradient(-dx, -dy, dx, dy); gr.addColorStop(0, st.fill); gr.addColorStop(1, st.fill2); fs = gr; }
+  shOnce(); c.fillStyle = fs; paint('f'); shDone();
+  if (fauxB) { c.strokeStyle = fs; c.lineWidth = sz * 0.04; paint('s'); }
+  c.restore();
+}
+
+const silCache = new Map();
+function silhouetteOf(id, im, color) {
+  const key = id + color; let s = silCache.get(key);
+  if (!s) {
+    const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight));
+    s = document.createElement('canvas'); s.width = Math.max(1, Math.round(im.naturalWidth * k)); s.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const x = s.getContext('2d'); x.drawImage(im, 0, 0, s.width, s.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, s.width, s.height);
+    silCache.set(key, s);
+  }
+  return s;
+}
+function drawImg(c, L) {
+  const im = IMG.get(L.img);
+  const iw = im ? im.naturalWidth : 200, ih = im ? im.naturalHeight : 200;
+  const w = iw * L.scale, h = ih * L.scale, ol = L.outline || 0;
+  L._w = w + 2 * ol; L._h = h + 2 * ol;
+  c.save(); c.translate(L.x, L.y); c.rotate(rad(L.rot || 0)); c.globalAlpha = L.opacity ?? 1;
+  if (L.flip) c.scale(-1, 1);
+  if (!im) { c.fillStyle = '#555'; c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = '#fff'; c.font = '20px system-ui'; c.textAlign = 'center'; c.fillText('missing image', 0, 0); c.restore(); return; }
+  let sh = L.shadow > 0;
+  const doSh = () => { if (sh) { setShadow(c, '#000000', 0.75, L.shadow, 0, L.shadow * 0.35); sh = false; } else noShadow(c); };
+  if (ol > 0) {
+    const sil = silhouetteOf(L.img, im, L.outlineC || '#ffffff'), n = 24;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; doSh(); c.drawImage(sil, -w / 2 + Math.cos(a) * ol, -h / 2 + Math.sin(a) * ol, w, h); }
+  }
+  doSh(); c.drawImage(im, -w / 2, -h / 2, w, h);
+  c.restore();
+}
+
+function render(c, k, overlay) {
+  RS = k;
+  c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.filter = 'none'; noShadow(c); c.letterSpacing = '0px';
+  const b = S.bg;
+  if (b.grad) { const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, b.color); g.addColorStop(1, b.color2); c.fillStyle = g; } else c.fillStyle = b.color;
+  c.fillRect(0, 0, W, H);
+  const im = b.img && IMG.get(b.img);
+  if (im) {
+    c.save();
+    const f = [];
+    if (b.bright != 100) f.push(`brightness(${b.bright}%)`);
+    if (b.contrast != 100) f.push(`contrast(${b.contrast}%)`);
+    if (b.sat != 100) f.push(`saturate(${b.sat}%)`);
+    if (b.blur > 0) f.push(`blur(${b.blur * k}px)`);
+    c.filter = f.join(' ') || 'none';
+    const w = im.naturalWidth * b.scale, h = im.naturalHeight * b.scale;
+    c.drawImage(im, b.x - w / 2, b.y - h / 2, w, h);
+    c.restore();
+  }
+  for (const L of S.layers) { if (L.hidden) continue; if (L.type === 'text') drawText(c, L); else drawImg(c, L); }
+  if (overlay) drawOverlay(c);
+}
+
+const ROT_OFF = 34;
+function handleR() { return (isTouch ? 22 : 12) / viewScale(); }
+function drawOverlay(c) {
+  const px = 1 / viewScale();
+  if (S.safe) {
+    c.save(); c.fillStyle = 'rgba(0,0,0,.8)'; rr(c, W - 118, H - 52, 104, 38, 5); c.fill();
+    c.fillStyle = '#fff'; c.font = '600 24px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('12:34', W - 66, H - 33);
+    c.strokeStyle = 'rgba(255,210,63,.8)'; c.lineWidth = 2 * px; c.setLineDash([8 * px, 6 * px]); c.strokeRect(W - 240, H - 80, 236, 76);
+    c.restore();
+  }
+  if (guides) {
+    c.save(); c.strokeStyle = '#ff2bd6'; c.lineWidth = 2 * px;
+    if (guides.v) { c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke(); }
+    if (guides.h) { c.beginPath(); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke(); }
+    c.restore();
+  }
+  if (S.moveBg) {
+    c.save(); c.strokeStyle = '#ffd23f'; c.lineWidth = 6 * px; c.setLineDash([14 * px, 10 * px]); c.strokeRect(3 * px, 3 * px, W - 6 * px, H - 6 * px); c.restore();
+    return;
+  }
+  const L = selLayer(); if (!L || L.hidden) return;
+  c.save(); c.translate(L.x, L.y); c.rotate(rad(L.rot || 0));
+  const w = L._w || 10, h = L._h || 10, r = handleR() * 0.6;
+  c.strokeStyle = L.locked ? '#888' : '#2b8cff'; c.lineWidth = 2 * px; c.setLineDash([8 * px, 5 * px]); c.strokeRect(-w / 2, -h / 2, w, h); c.setLineDash([]);
+  if (!L.locked) {
+    const ry = -h / 2 - ROT_OFF * px;
+    c.beginPath(); c.moveTo(0, -h / 2); c.lineTo(0, ry); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, ry, r, 0, Math.PI * 2); c.fill(); c.stroke();
+    for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) { c.fillRect(x - r, y - r, 2 * r, 2 * r); c.strokeRect(x - r, y - r, 2 * r, 2 * r); }
+  }
+  c.restore();
+}
+
+let rafP = false, miniT;
+function requestDraw() {
+  if (rafP) return; rafP = true;
+  requestAnimationFrame(() => {
+    rafP = false; render(ctx, CK, true);
+    clearTimeout(miniT);
+    miniT = setTimeout(() => { if (mini.offsetParent) { render(mctx, mini.width / W, false); RS = CK; } }, 150);
+  });
+}
+function sizeCanvas() {
+  const k = clamp((cv.clientWidth || W) * (window.devicePixelRatio || 1) / W, 0.5, 2);
+  const nk = Math.round(k * 20) / 20;
+  if (nk !== CK || cv.width !== Math.round(W * nk)) { CK = nk; cv.width = Math.round(W * CK); cv.height = Math.round(H * CK); }
+  requestDraw();
+}
+
+/* ---------- Pointer: drag, handles, pinch, hold-to-cut ---------- */
+const ptrs = new Map(); let drag = null, pinch = null, hold = null, lastTap = { t: 0, id: null }, wheelT;
+function toCanvas(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
+function toLocal(L, p) { const dx = p.x - L.x, dy = p.y - L.y, a = -rad(L.rot || 0); return { x: dx * Math.cos(a) - dy * Math.sin(a), y: dx * Math.sin(a) + dy * Math.cos(a) }; }
+function hitHandle(L, p) {
+  const q = toLocal(L, p), px = 1 / viewScale(), r = handleR() * 1.1, w = L._w, h = L._h;
+  if (Math.hypot(q.x, q.y - (-h / 2 - ROT_OFF * px)) <= r) return 'rot';
+  for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) if (Math.hypot(q.x - x, q.y - y) <= r) return 'scale';
+  return null;
+}
+function hitLayer(p) {
+  for (let i = S.layers.length - 1; i >= 0; i--) {
+    const L = S.layers[i]; if (L.hidden || L.locked) continue;
+    const q = toLocal(L, p), m = 4 / viewScale();
+    if (Math.abs(q.x) <= L._w / 2 + m && Math.abs(q.y) <= L._h / 2 + m) return L;
+  }
+  return null;
+}
+const getScale = t => (t === S.bg ? t.scale : t.type === 'text' ? t.size : t.scale);
+function setScale(t, v) {
+  if (t === S.bg) t.scale = clamp(v, 0.02, 10);
+  else if (t.type === 'text') t.size = clamp(Math.round(v), 8, 900);
+  else t.scale = clamp(v, 0.01, 20);
+}
+function snapRot(r, tol) { r = normAng(r); for (const s of [-180, -90, 0, 90, 180]) if (Math.abs(r - s) < tol) return s; return Math.round(r * 10) / 10; }
+
+cv.addEventListener('pointerdown', e => {
+  isTouch = e.pointerType === 'touch';
+  cv.setPointerCapture(e.pointerId);
+  const p = toCanvas(e); ptrs.set(e.pointerId, p); cancelHold();
+  if (ptrs.size === 2) { drag = null; startPinch(); return; }
+  if (ptrs.size > 2) return;
+  if (S.moveBg) { drag = { m: 'bg', p0: p, x0: S.bg.x, y0: S.bg.y }; return; }
+  const L = selLayer();
+  if (L && !L.locked && !L.hidden) {
+    const hh = hitHandle(L, p);
+    if (hh === 'rot') { drag = { m: 'rot', L, a0: Math.atan2(p.y - L.y, p.x - L.x), r0: L.rot || 0 }; return; }
+    if (hh === 'scale') { drag = { m: 'scale', L, d0: Math.hypot(p.x - L.x, p.y - L.y) || 1, s0: getScale(L) }; return; }
+  }
+  const hit = hitLayer(p);
+  if (hit) {
+    const now = performance.now();
+    if (lastTap.id === hit.id && now - lastTap.t < 380 && hit.type === 'text') { openTab('text'); setTimeout(() => { const t = $('#tText'); t.focus(); t.select(); }, 60); }
+    lastTap = { t: now, id: hit.id };
+    if (S.sel !== hit.id) select(hit.id);
+    drag = { m: 'move', L: hit, p0: p, x0: hit.x, y0: hit.y };
+  } else {
+    if (S.sel) select(null);
+    drag = null;
+    if (S.bg.img) startHold(e, p);
+  }
+  requestDraw();
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) {
+    if (e.pointerType === 'mouse') { const p = toCanvas(e), L = selLayer(); const hh = L && !L.locked ? hitHandle(L, p) : null; cv.style.cursor = S.moveBg ? 'grab' : hh === 'rot' ? 'crosshair' : hh === 'scale' ? 'nwse-resize' : hitLayer(p) ? 'move' : 'default'; }
+    return;
+  }
+  const p = toCanvas(e); ptrs.set(e.pointerId, p);
+  if (hold && Math.hypot(e.clientX - hold.cx, e.clientY - hold.cy) > 10) cancelHold();
+  if (pinch && ptrs.size >= 2) { updatePinch(); return; }
+  if (!drag) return;
+  if (drag.m === 'bg') { S.bg.x = drag.x0 + p.x - drag.p0.x; S.bg.y = drag.y0 + p.y - drag.p0.y; }
+  else if (drag.m === 'move') {
+    let nx = drag.x0 + p.x - drag.p0.x, ny = drag.y0 + p.y - drag.p0.y; const sn = 8 / viewScale(); guides = {};
+    if (Math.abs(nx - W / 2) < sn) { nx = W / 2; guides.v = 1; }
+    if (Math.abs(ny - H / 2) < sn) { ny = H / 2; guides.h = 1; }
+    drag.L.x = Math.round(nx * 10) / 10; drag.L.y = Math.round(ny * 10) / 10;
+  } else if (drag.m === 'scale') setScale(drag.L, drag.s0 * Math.hypot(p.x - drag.L.x, p.y - drag.L.y) / drag.d0);
+  else if (drag.m === 'rot') drag.L.rot = snapRot(drag.r0 + (Math.atan2(p.y - drag.L.y, p.x - drag.L.x) - drag.a0) * 180 / Math.PI, e.shiftKey ? 0 : 4);
+  drag.moved = true; requestDraw(); syncFields();
+});
+function endPtr(e) {
+  ptrs.delete(e.pointerId); cancelHold();
+  if (pinch && ptrs.size < 2) { pinch = null; drag = null; commit(); }
+  if (ptrs.size === 0) { if (drag && drag.moved) commit(); drag = null; guides = null; requestDraw(); syncFields(); }
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+function startPinch() {
+  const [a, b] = [...ptrs.values()];
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  let t = S.moveBg ? S.bg : selLayer();
+  if (!t) { const h = hitLayer(mid); if (h) { select(h.id); t = h; } }
+  if (!t || t.locked) { pinch = null; return; }
+  pinch = { t, d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, a0: Math.atan2(b.y - a.y, b.x - a.x), m0: mid, s0: getScale(t), r0: t.rot || 0, x0: t.x, y0: t.y };
+}
+function updatePinch() {
+  const [a, b] = [...ptrs.values()], P = pinch, t = P.t;
+  setScale(t, P.s0 * Math.hypot(b.x - a.x, b.y - a.y) / P.d0);
+  if (t !== S.bg) t.rot = snapRot(P.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - P.a0) * 180 / Math.PI, 3);
+  t.x = P.x0 + (a.x + b.x) / 2 - P.m0.x; t.y = P.y0 + (a.y + b.y) / 2 - P.m0.y;
+  requestDraw(); syncFields();
+}
+cv.addEventListener('wheel', e => {
+  const t = S.moveBg ? S.bg : selLayer(); if (!t || t.locked) return;
+  e.preventDefault();
+  const d = e.deltaY || e.deltaX;
+  if (e.shiftKey || e.altKey) { if (t !== S.bg) t.rot = snapRot((t.rot || 0) + (d > 0 ? 2 : -2), 0); }
+  else setScale(t, getScale(t) * Math.exp(-clamp(d, -200, 200) * 0.0015));
+  requestDraw(); syncFields(); clearTimeout(wheelT); wheelT = setTimeout(commit, 400);
+}, { passive: false });
+
+function startHold(e, p) {
+  const ring = $('#holdRing'), r = cv.getBoundingClientRect();
+  ring.style.left = (e.clientX - r.left) + 'px'; ring.style.top = (e.clientY - r.top) + 'px';
+  ring.classList.remove('on'); void ring.offsetWidth; ring.classList.add('on');
+  hold = { p, cx: e.clientX, cy: e.clientY, timer: setTimeout(() => { const pp = hold.p; cancelHold(); ptrs.clear(); openCutFromPhoto(pp); }, 550) };
+}
+function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } $('#holdRing').classList.remove('on'); }
+
+addEventListener('keydown', e => {
+  const a = document.activeElement, typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['range', 'checkbox', 'color'].includes(a.type)) || a.tagName === 'SELECT');
+  if (!$('#cutModal').hidden || !$('#tagModal').hidden) { if (e.key === 'Escape') { closeCut(); $('#tagModal').hidden = true; } return; }
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key.toLowerCase();
+    if (typing) return;
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (k === 'y') { e.preventDefault(); redo(); }
+    else if (k === 'd') { e.preventDefault(); dupSel(); }
+    return;
+  }
+  if (typing) return;
+  const L = selLayer(); if (!L) return;
+  const st = e.shiftKey ? 10 : 1;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delSel(); }
+  else if (e.key.startsWith('Arrow')) {
+    e.preventDefault();
+    if (e.key === 'ArrowLeft') L.x -= st; if (e.key === 'ArrowRight') L.x += st; if (e.key === 'ArrowUp') L.y -= st; if (e.key === 'ArrowDown') L.y += st;
+    requestDraw(); clearTimeout(wheelT); wheelT = setTimeout(commit, 400);
+  } else if (e.key === 'Escape') select(null);
+});
+
+/* ---------- Panel controls ---------- */
+function openTab(name) {
+  $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + name));
+  if (name === 'style') renderPresets();
+}
+$$('.tabs button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
+
+function out(el) {
+  const o = el.parentElement && el.parentElement.querySelector('output'); if (!o) return;
+  const v = +el.value; o.textContent = (Math.abs(v) < 10 && v % 1) ? v.toFixed(2) : Math.round(v);
+}
+function setVal(el, v) {
+  if (v === undefined || v === null) return;
+  if (el.type === 'checkbox') el.checked = !!v;
+  else if (document.activeElement !== el) el.value = v;
+  out(el);
+}
+const readVal = el => el.type === 'checkbox' ? el.checked : (el.type === 'range' || el.type === 'number') ? +el.value : el.value;
+function fieldOwner(el) { return el.closest('.needText') ? 'text' : el.closest('.needImage') ? 'image' : null; }
+function syncFields() {
+  const L = selLayer();
+  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k]); });
+  $$('[data-bg]').forEach(el => setVal(el, S.bg[el.dataset.bg]));
+}
+function syncUI() {
+  const L = selLayer();
+  document.body.classList.toggle('hasText', !!L && L.type === 'text');
+  document.body.classList.toggle('hasImage', !!L && L.type === 'image');
+  syncFields();
+  if (L && L.type === 'text') $$('[data-s]').forEach(el => setVal(el, { ...BASE, ...L.style }[el.dataset.s]));
+  $$('[data-tg]').forEach(b => b.classList.toggle('on', !!(L && L[b.dataset.tg])));
+  $$('[data-al]').forEach(b => b.classList.toggle('on', !!L && (L.align || 'center') === b.dataset.al));
+  $('#bMoveBg').classList.toggle('on', S.moveBg);
+  $('#bSafe').classList.toggle('on', S.safe);
+  $$('#fontList button').forEach(b => b.classList.toggle('on', !!L && L.font === b.dataset.f));
+  updateFontSamples(); renderLayers();
+  if ($('#tab-style').classList.contains('on')) presetsSoon();
+}
+function select(id) { S.sel = id; syncUI(); requestDraw(); }
+
+$$('[data-k]').forEach(el => {
+  el.addEventListener('input', () => {
+    const L = selLayer(); if (!L || fieldOwner(el) !== L.type) return;
+    L[el.dataset.k] = readVal(el); out(el); requestDraw();
+    if (el.dataset.k === 'text') { updateFontSamples(); presetsSoon(); }
+  });
+  el.addEventListener('change', commit);
+});
+$$('[data-s]').forEach(el => {
+  el.addEventListener('input', () => { const L = selLayer(); if (!L || L.type !== 'text') return; L.style[el.dataset.s] = readVal(el); out(el); requestDraw(); });
+  el.addEventListener('change', commit);
+});
+$$('[data-bg]').forEach(el => {
+  el.addEventListener('input', () => { S.bg[el.dataset.bg] = readVal(el); out(el); requestDraw(); });
+  el.addEventListener('change', commit);
+});
+$$('[data-tg]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L[b.dataset.tg] = !L[b.dataset.tg]; commit(); syncUI(); requestDraw(); });
+$$('[data-al]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L.align = b.dataset.al; commit(); syncUI(); requestDraw(); });
+$('#bRot0').onclick = e => { e.preventDefault(); const L = selLayer(); if (L) { L.rot = 0; commit(); syncFields(); requestDraw(); } };
+$('#bFlip').onclick = () => { const L = selLayer(); if (L && L.type === 'image') { L.flip = !L.flip; commit(); requestDraw(); } };
+
+function addText() {
+  const n = S.layers.filter(l => l.type === 'text').length;
+  const L = { id: uid(), type: 'text', text: 'YOUR TEXT', font: S.lastFont, size: 130, x: W / 2, y: clamp(150 + n * 160, 100, H - 100), rot: 0,
+    bold: false, italic: false, underline: false, vertical: false, upper: true, align: 'center', letter: 0, lineH: 1, style: clone(S.lastStyle) };
+  S.layers.push(L); select(L.id); commit(); openTab('text');
+  setTimeout(() => { const t = $('#tText'); t.focus(); t.select(); }, 60);
+}
+$('#bAddText').onclick = addText;
+function dupSel() {
+  const L = selLayer(); if (!L) return;
+  const c = clone(L); c.id = uid(); c.x += 30; c.y += 30; delete c.locked;
+  S.layers.splice(S.layers.indexOf(L) + 1, 0, c); select(c.id); commit();
+}
+function delSel() { const L = selLayer(); if (!L) return; S.layers.splice(S.layers.indexOf(L), 1); select(null); commit(); }
+$('#bDup').onclick = dupSel; $('#bDel').onclick = delSel;
+$('#bUndo').onclick = undo; $('#bRedo').onclick = redo;
+$('#bSafe').onclick = () => { S.safe = !S.safe; syncUI(); requestDraw(); };
+
+/* ---------- Fonts panel ---------- */
+function buildFonts() {
+  const box = $('#fontList'); box.innerHTML = '';
+  for (const F of FONTS) {
+    const b = document.createElement('button'); b.dataset.f = F.f;
+    b.innerHTML = '<span class="fs"></span><span class="fn"></span>';
+    const fs = b.querySelector('.fs'); fs.style.fontFamily = `"${F.f}"`; fs.style.fontWeight = F.w;
+    b.querySelector('.fn').textContent = F.f + (F.custom ? ' (mine)' : '');
+    b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L.font = F.f; commit(); syncUI(); requestDraw(); presetsSoon(); };
+    box.appendChild(b);
+  }
+  updateFontSamples(); syncUI();
+}
+function updateFontSamples() {
+  const L = selLayer(); let s = (L && L.type === 'text' ? L.text : 'Thumbnail').split('\n')[0].slice(0, 16) || 'Aa';
+  if (L && L.upper) s = s.toUpperCase();
+  $$('#fontList .fs').forEach(e => { if (e.textContent !== s) e.textContent = s; });
+}
+$('#fFont').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const name = f.name.replace(/\.[^.]+$/, '').replace(/[^\w \-]/g, '').slice(0, 40) || 'My font';
+  try { await addFontFace(name, f); await DB.put('fonts', { id: uid(), name, blob: f }); buildFonts(); toast('Font added: ' + name); }
+  catch (err) { toast('That font file could not be read.'); }
+};
+async function addFontFace(name, blob) {
+  const ff = new FontFace(name, await blob.arrayBuffer()); await ff.load(); document.fonts.add(ff);
+  if (!FONTS.find(x => x.f === name)) FONTS.push({ f: name, w: 400, custom: 1 });
+}
+
+/* ---------- Style panel ---------- */
+let presetT;
+function presetsSoon() { clearTimeout(presetT); presetT = setTimeout(renderPresets, 200); }
+function drawSample(c, style, font, word) {
+  const x = c.getContext('2d'); const keep = RS; RS = 1;
+  const T = { type: 'text', text: word, font, size: 100, x: c.width / 2, y: c.height / 2, rot: 0, upper: true, lineH: 1, letter: 0, align: 'center', style };
+  x.save(); x.globalAlpha = 0; drawText(x, T); x.restore();
+  T.size = 100 * Math.min((c.width - 24) / T._w, (c.height - 14) / T._h);
+  x.clearRect(0, 0, c.width, c.height); drawText(x, T); RS = keep;
+}
+function styleTile(item, del) {
+  const L = selLayer(); const font = L && L.type === 'text' ? L.font : S.lastFont;
+  const word = (((L && L.type === 'text' ? L.text : '') || 'WOW').trim().split(/\s+/)[0] || 'WOW').slice(0, 7).toUpperCase();
+  const d = document.createElement('div'); d.className = 'st';
+  const c = document.createElement('canvas'); c.width = 200; c.height = 90; drawSample(c, item.style, font, word);
+  const sp = document.createElement('span'); sp.textContent = item.name;
+  d.append(c, sp);
+  d.onclick = e => { if (e.target.classList.contains('x')) return; const L2 = selLayer(); if (!L2 || L2.type !== 'text') return; L2.style = { ...BASE, ...clone(item.style) }; commit(); syncUI(); requestDraw(); };
+  if (del) { const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Delete this style'; x.onclick = async () => { if (!confirm('Delete style "' + item.name + '"?')) return; await DB.del('styles', item.id); MYSTYLES = MYSTYLES.filter(s => s.id !== item.id); renderPresets(); }; d.append(x); }
+  return d;
+}
+function renderPresets() {
+  const g = $('#presetGrid'), m = $('#myStyleGrid');
+  g.replaceChildren(...PRESETS.map(p => styleTile(p, false)));
+  m.replaceChildren(...MYSTYLES.map(p => styleTile(p, true)));
+  if (!MYSTYLES.length) { const n = document.createElement('p'); n.className = 'note'; n.textContent = 'Tweak a style below, then save it here.'; m.append(n); }
+}
+$('#bSaveStyle').onclick = async () => {
+  const L = selLayer(); if (!L || L.type !== 'text') return;
+  const name = prompt('Name this style', 'My style ' + (MYSTYLES.length + 1)); if (!name) return;
+  const it = { id: uid(), name, style: clone(L.style), font: L.font, added: Date.now() };
+  await DB.put('styles', it); MYSTYLES.push(it); renderPresets(); toast('Style saved');
+};
+
+/* ---------- Photo panel ---------- */
+function blobImg(blob) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
+async function shrink(blob, max, type, q = 0.93) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  if (k === 1 && blob.type === type) { bmp.close && bmp.close(); return blob; }
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+  return new Promise(r => c.toBlob(r, type, q));
+}
+function fitBg(mode) {
+  const im = IMG.get(S.bg.img); if (!im) return;
+  S.bg.scale = +(mode === 'fit' ? Math.min(W / im.naturalWidth, H / im.naturalHeight) : Math.max(W / im.naturalWidth, H / im.naturalHeight)).toFixed(4);
+  S.bg.x = W / 2; S.bg.y = H / 2;
+}
+async function setPhoto(file) {
+  try {
+    const blob = await shrink(file, 2560, 'image/jpeg');
+    const id = 'photo:' + uid(); IMG.set(id, await blobImg(blob));
+    photoBlob = blob; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
+    toast('Photo in. Hold on an object to cut it out.');
+  } catch (e) { toast('That picture could not be opened.'); }
+}
+$('#fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(f); };
+$('#bBlank').onclick = () => { S.bg.img = null; photoBlob = null; commit(); requestDraw(); };
+$('#bFill').onclick = () => { fitBg('fill'); commit(); syncFields(); requestDraw(); };
+$('#bFit').onclick = () => { fitBg('fit'); commit(); syncFields(); requestDraw(); };
+$('#bMoveBg').onclick = () => { S.moveBg = !S.moveBg; if (S.moveBg) S.sel = null; syncUI(); requestDraw(); toast(S.moveBg ? 'Drag / pinch / wheel now moves the photo' : 'Photo locked'); };
+const stage = $('#stage');
+stage.addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('on'); });
+stage.addEventListener('dragleave', e => { if (e.target === $('#drop')) $('#drop').classList.remove('on'); });
+stage.addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('on'); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) setPhoto(f); });
+document.addEventListener('paste', e => {
+  const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/')); if (!it) return;
+  e.preventDefault(); setPhoto(it.getAsFile());
+});
+
+/* ---------- Library (logos, cut-outs, arrows) ---------- */
+let tagFilter = null, editItem = null;
+const parseTags = s => [...new Set((s || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean))];
+async function addLibItem(blob, name, tags) {
+  const it = { id: 'lib:' + uid(), name, tags, blob, added: Date.now() };
+  IMG.set(it.id, await blobImg(blob)); await DB.put('logos', it); LIB.unshift(it); renderLib(); return it;
+}
+function renderLib() {
+  const q = $('#libSearch').value.trim().toLowerCase();
+  const tags = [...new Set(LIB.flatMap(i => i.tags || []))].sort();
+  if (tagFilter && !tags.includes(tagFilter)) tagFilter = null;
+  $('#tagBar').replaceChildren(...tags.map(t => { const b = document.createElement('button'); b.textContent = t; b.classList.toggle('on', t === tagFilter); b.onclick = () => { tagFilter = tagFilter === t ? null : t; renderLib(); }; return b; }));
+  const list = LIB.filter(i => (!tagFilter || (i.tags || []).includes(tagFilter)) && (!q || i.name.toLowerCase().includes(q) || (i.tags || []).some(t => t.includes(q))));
+  const grid = $('#libGrid');
+  grid.replaceChildren(...list.map(it => {
+    const d = document.createElement('div'); d.className = 'li'; d.title = it.name + ((it.tags || []).length ? ' — ' + it.tags.join(', ') : '');
+    const im = document.createElement('img'); im.src = IMG.get(it.id)?.src || ''; im.alt = '';
+    const sp = document.createElement('span'); sp.textContent = it.name;
+    const e = document.createElement('button'); e.className = 'e'; e.textContent = '✎'; e.title = 'Name, tags, delete';
+    e.onclick = ev => { ev.stopPropagation(); openTagEditor(it); };
+    d.append(im, sp, e); d.onclick = () => addImageLayer(it); return d;
+  }));
+  if (!list.length) { const n = document.createElement('p'); n.className = 'note'; n.textContent = LIB.length ? 'Nothing matches.' : 'Your library is empty. Add logos, or hold on a photo to cut something out.'; grid.append(n); }
+}
+$('#libSearch').oninput = renderLib;
+function addImageLayer(it) {
+  const im = IMG.get(it.id); if (!im) return;
+  const s = Math.min(W * 0.35 / im.naturalWidth, H * 0.45 / im.naturalHeight);
+  const L = { id: uid(), type: 'image', img: it.id, name: it.name, x: W / 2, y: H / 2, scale: +s.toFixed(4), rot: 0, opacity: 1, outline: 0, outlineC: '#ffffff', shadow: 0, flip: false };
+  S.layers.push(L); select(L.id); commit(); toast('Added. Drag it into place.');
+}
+$('#fLogo').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  const tags = parseTags(prompt(`Tags for ${files.length > 1 ? 'these ' + files.length + ' images' : 'this image'}? (optional, comma separated, e.g. console logo, nintendo)`, '') || '');
+  for (const f of files) {
+    try { const blob = await shrink(f, 1600, 'image/png'); await addLibItem(blob, f.name.replace(/\.[^.]+$/, '').slice(0, 40), tags); }
+    catch (err) { toast('Skipped ' + f.name); }
+  }
+  toast('Added to library');
+};
+function openTagEditor(it) {
+  editItem = it; $('#tagImg').src = IMG.get(it.id)?.src || ''; $('#tagName').value = it.name; $('#tagTags').value = (it.tags || []).join(', ');
+  $('#tagModal').hidden = false;
+}
+$('#tagCancel').onclick = () => { $('#tagModal').hidden = true; };
+$('#tagOk').onclick = async () => {
+  const it = editItem; it.name = $('#tagName').value.trim() || it.name; it.tags = parseTags($('#tagTags').value);
+  await DB.put('logos', it); $('#tagModal').hidden = true; renderLib();
+};
+$('#tagDel').onclick = async () => {
+  const it = editItem; const used = S.layers.some(l => l.img === it.id);
+  if (!confirm(`Delete "${it.name}" from your library?` + (used ? ' It is on the current thumbnail too and will show as missing.' : ''))) return;
+  await DB.del('logos', it.id); LIB = LIB.filter(x => x.id !== it.id); $('#tagModal').hidden = true; renderLib(); requestDraw();
+};
+
+/* Built-in arrows and a highlight ring, added once on first run */
+async function seedBuiltins() {
+  if (await DB.get('state', 'seeded')) return;
+  const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.lineJoin = 'round'; x.lineCap = 'round'; fn(x); return new Promise(r => c.toBlob(r, 'image/png')); };
+  const arrowPts = [[30, 115], [390, 115], [390, 40], [575, 150], [390, 260], [390, 185], [30, 185]];
+  const poly = (x, pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); };
+  const items = [
+    ['Arrow orange', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); x.lineWidth = 34; x.strokeStyle = '#000'; x.stroke(); x.lineWidth = 16; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#ff8a1f'; x.fill(); })],
+    ['Arrow red', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); x.lineWidth = 18; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#e31b23'; x.fill(); })],
+    ['Curved arrow', ['arrow'], await mk(520, 420, x => {
+      const curve = () => { x.beginPath(); x.moveTo(60, 370); x.quadraticCurveTo(70, 110, 360, 110); };
+      curve(); x.lineWidth = 62; x.strokeStyle = '#000'; x.stroke(); curve(); x.lineWidth = 38; x.strokeStyle = '#ffd23f'; x.stroke();
+      poly(x, [[345, 25], [495, 112], [345, 200]]); x.lineWidth = 14; x.strokeStyle = '#000'; x.stroke(); x.fillStyle = '#ffd23f'; x.fill();
+    })],
+    ['Highlight ring', ['circle', 'arrow'], await mk(520, 340, x => {
+      x.beginPath(); x.ellipse(260, 170, 225, 135, -0.08, 0, Math.PI * 2); x.lineWidth = 40; x.strokeStyle = '#fff'; x.stroke(); x.lineWidth = 22; x.strokeStyle = '#e31b23'; x.stroke();
+    })]
+  ];
+  for (const [n, t, b] of items.reverse()) await addLibItem(b, n, t);
+  await DB.put('state', { id: 'seeded', at: Date.now() });
+}
+
+/* ---------- Hold to cut out (Segment Anything, runs on this device) ---------- */
+const Cut = { src: null, pts: [], mask: null, maskCv: null, inputs: null, emb: null, mode: 1, token: 0, box: null };
+let samP = null, samForceWasm = false;
+const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
+const SAM_ID = 'Xenova/slimsam-77-uniform';
+function cutStatus(t) { $('#cutStatus').textContent = t; }
+function getSam() {
+  if (!samP) {
+    samP = (async () => {
+      const T = await import(TRANSFORMERS);
+      const progress_callback = p => { if (p.status === 'progress' && p.progress != null) cutStatus(`First-time download of the cut-out tool… ${Math.round(p.progress)}%`); };
+      let model = null, device = 'wasm';
+      if (navigator.gpu && !samForceWasm) {
+        try { model = await T.SamModel.from_pretrained(SAM_ID, { device: 'webgpu', dtype: 'fp32', progress_callback }); device = 'webgpu'; }
+        catch (e) { console.warn('WebGPU cut-out failed, using CPU', e); model = null; }
+      }
+      if (!model) model = await T.SamModel.from_pretrained(SAM_ID, { dtype: 'q8', progress_callback });
+      const processor = await T.AutoProcessor.from_pretrained(SAM_ID);
+      return { T, model, processor, device };
+    })();
+    samP.catch(() => { samP = null; });
+  }
+  return samP;
+}
+async function samEncode(tok) {
+  let sam = await getSam();
+  const blob = await new Promise(r => Cut.src.toBlob(r, 'image/png'));
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = await sam.T.RawImage.read(url);
+    if (tok !== Cut.token) return;
+    cutStatus('Looking at the picture…');
+    const inputs = await sam.processor(image);
+    let emb;
+    try { emb = await sam.model.get_image_embeddings(inputs); }
+    catch (e) {
+      if (sam.device !== 'webgpu') throw e;
+      console.warn('WebGPU run failed, retrying on CPU', e); samForceWasm = true; samP = null; sam = await getSam();
+      emb = await sam.model.get_image_embeddings(inputs);
+    }
+    if (tok !== Cut.token) return;
+    Cut.inputs = inputs; Cut.emb = emb;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function samDecode() {
+  const { T, model, processor } = await getSam();
+  const [rh, rw] = Cut.inputs.reshaped_input_sizes[0];
+  const sw = Cut.src.width, sh = Cut.src.height;
+  const pts = Cut.pts.map(p => [p.x / sw * rw, p.y / sh * rh]);
+  const input_points = new T.Tensor('float32', pts.flat(), [1, 1, pts.length, 2]);
+  const input_labels = new T.Tensor('int64', BigInt64Array.from(Cut.pts.map(p => BigInt(p.l))), [1, 1, pts.length]);
+  const out = await model({ ...Cut.emb, input_points, input_labels });
+  const masks = await processor.post_process_masks(out.pred_masks, Cut.inputs.original_sizes, Cut.inputs.reshaped_input_sizes);
+  const m = masks[0], scores = out.iou_scores.data;
+  let best = 0; for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+  const mh = m.dims[m.dims.length - 2], mw = m.dims[m.dims.length - 1], size = mh * mw;
+  Cut.mask = { w: mw, h: mh, data: m.data.subarray(best * size, (best + 1) * size) };
+}
+function buildMaskCanvas() {
+  const { w, h, data } = Cut.mask;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), id = x.createImageData(w, h), d = id.data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < data.length; i++) if (data[i]) {
+    d[i * 4 + 3] = 255; const px = i % w, py = (i / w) | 0;
+    if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+  }
+  x.putImageData(id, 0, 0);
+  Cut.maskCv = c; Cut.box = x1 >= 0 ? { x0, y0, x1, y1 } : null;
+}
+function objectCanvas() {
+  const w = Cut.src.width, h = Cut.src.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  x.filter = 'blur(0.8px)'; x.drawImage(Cut.maskCv, 0, 0, w, h); x.filter = 'none';
+  x.globalCompositeOperation = 'source-in'; x.drawImage(Cut.src, 0, 0);
+  return c;
+}
+function drawCut() {
+  const c = $('#cutCv'), x = c.getContext('2d');
+  x.clearRect(0, 0, c.width, c.height); x.drawImage(Cut.src, 0, 0);
+  if (Cut.maskCv && Cut.box) {
+    x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, 0, c.width, c.height);
+    const o = objectCanvas();
+    x.save(); x.shadowColor = '#ffffff'; x.shadowBlur = Math.max(6, c.width / 150); x.drawImage(o, 0, 0); x.drawImage(o, 0, 0); x.restore();
+  }
+  const r = Math.max(8, c.width / 90);
+  for (const p of Cut.pts) {
+    x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.fillStyle = p.l ? '#22e04b' : '#ff4d5e'; x.fill(); x.lineWidth = r / 3; x.strokeStyle = '#fff'; x.stroke();
+    x.fillStyle = '#fff'; x.fillRect(p.x - r * 0.55, p.y - r * 0.12, r * 1.1, r * 0.24); if (p.l) x.fillRect(p.x - r * 0.12, p.y - r * 0.55, r * 0.24, r * 1.1);
+  }
+}
+async function runDecode(tok) {
+  if (!Cut.pts.length) { Cut.mask = Cut.maskCv = Cut.box = null; drawCut(); return; }
+  if (!Cut.emb) { cutStatus('Still getting ready… your tap is saved'); drawCut(); return; }
+  cutStatus('Finding the edges…'); drawCut();
+  try {
+    await samDecode(); if (tok !== Cut.token) return;
+    buildMaskCanvas(); drawCut();
+    cutStatus(Cut.box ? 'Happy? Name it and save. Not right? Tap more spots to add, or switch to remove.' : 'Nothing found there. Tap the middle of the object.');
+  } catch (e) { console.error(e); cutStatus('Cut-out failed: ' + (e.message || e)); }
+}
+async function openCut(srcCanvas, firstPt) {
+  const tok = ++Cut.token;
+  Object.assign(Cut, { src: srcCanvas, pts: [], mask: null, maskCv: null, box: null, inputs: null, emb: null });
+  setCutMode(1);
+  const cc = $('#cutCv'); cc.width = srcCanvas.width; cc.height = srcCanvas.height;
+  $('#cutName').value = ''; $('#cutTags').value = ''; $('#cutModal').hidden = false;
+  if (firstPt) Cut.pts.push({ x: firstPt.x, y: firstPt.y, l: 1 });
+  drawCut();
+  cutStatus(samP ? 'Getting ready…' : 'Loading the cut-out tool (first time downloads it, then it works offline)…');
+  try {
+    await samEncode(tok); if (tok !== Cut.token) return;
+    if (Cut.pts.length) await runDecode(tok); else cutStatus('Tap the object you want to cut out.');
+  } catch (e) {
+    console.error(e);
+    if (tok === Cut.token) cutStatus('Could not load the cut-out tool (needs internet the first time): ' + (e.message || e));
+  }
+}
+function closeCut() { Cut.token++; $('#cutModal').hidden = true; }
+function setCutMode(m) { Cut.mode = m; $('#cutAdd').classList.toggle('on', m === 1); $('#cutSub').classList.toggle('on', m === 0); }
+$('#cutAdd').onclick = () => setCutMode(1);
+$('#cutSub').onclick = () => setCutMode(0);
+$('#cutReset').onclick = () => { Cut.pts = []; Cut.mask = Cut.maskCv = Cut.box = null; drawCut(); cutStatus('Tap the object you want to cut out.'); setCutMode(1); };
+$('#cutCancel').onclick = closeCut;
+$('#cutCv').addEventListener('pointerdown', e => {
+  const c = $('#cutCv'), r = c.getBoundingClientRect();
+  Cut.pts.push({ x: (e.clientX - r.left) / r.width * c.width, y: (e.clientY - r.top) / r.height * c.height, l: Cut.mode });
+  runDecode(Cut.token);
+});
+async function saveCut(place) {
+  if (!Cut.box) { toast('Tap the object first'); return; }
+  const o = objectCanvas(), b = Cut.box, pad = 3;
+  const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(o.width - 1, b.x1 + pad), y1 = Math.min(o.height - 1, b.y1 + pad);
+  const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+  c.getContext('2d').drawImage(o, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const name = $('#cutName').value.trim() || 'Cut-out ' + new Date().toLocaleDateString();
+  const it = await addLibItem(blob, name, parseTags($('#cutTags').value));
+  closeCut(); toast('Saved to your library');
+  if (place) addImageLayer(it);
+}
+$('#cutSave').onclick = () => saveCut(false);
+$('#cutPlace').onclick = () => saveCut(true);
+function canvasFromImage(im, max = 1600) {
+  const k = Math.min(1, max / Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height));
+  const c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || im.width) * k); c.height = Math.round((im.naturalHeight || im.height) * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { c, k };
+}
+function openCutFromPhoto(p) {
+  const im = IMG.get(S.bg.img); if (!im) { toast('Open a photo first'); return; }
+  const { c, k } = canvasFromImage(im);
+  let pt = null;
+  if (p) {
+    const ix = (p.x - S.bg.x) / S.bg.scale + im.naturalWidth / 2, iy = (p.y - S.bg.y) / S.bg.scale + im.naturalHeight / 2;
+    if (ix >= 0 && iy >= 0 && ix < im.naturalWidth && iy < im.naturalHeight) pt = { x: ix * k, y: iy * k };
+  }
+  if (navigator.vibrate) navigator.vibrate(20);
+  openCut(c, pt);
+}
+$('#bCutPhoto').onclick = () => openCutFromPhoto(null);
+$('#fCutSrc').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const im = await blobImg(f); openCut(canvasFromImage(im).c, null); } catch (err) { toast('That picture could not be opened.'); }
+};
+
+/* ---------- Layers panel ---------- */
+function renderLayers() {
+  const box = $('#layerList'); box.innerHTML = '';
+  if (!S.layers.length) { box.innerHTML = '<p class="empty">No layers yet.</p>'; return; }
+  [...S.layers].reverse().forEach(L => {
+    const r = document.createElement('div'); r.className = 'layerRow' + (L.id === S.sel ? ' on' : '') + (L.hidden ? ' hid' : '');
+    let icon;
+    if (L.type === 'text') { icon = document.createElement('span'); icon.className = 'ty'; icon.textContent = 'T'; }
+    else { icon = document.createElement('img'); icon.src = IMG.get(L.img)?.src || ''; icon.alt = ''; }
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.type === 'text' ? (L.text || '').replace(/\n/g, ' / ') : (L.name || 'Image');
+    r.append(icon, nm);
+    for (const [a, t, tip] of [['up', '▲', 'Bring forward'], ['down', '▼', 'Send back'], ['vis', L.hidden ? '◌' : '●', 'Hide / show'], ['lock', L.locked ? '🔒' : '🔓', 'Lock / unlock'], ['del', '✕', 'Delete']]) {
+      const b = document.createElement('button'); b.textContent = t; b.title = tip; b.dataset.a = a; r.append(b);
+    }
+    r.onclick = e => {
+      const a = e.target.dataset && e.target.dataset.a, i = S.layers.indexOf(L);
+      if (a === 'up' && i < S.layers.length - 1) { S.layers.splice(i, 1); S.layers.splice(i + 1, 0, L); }
+      else if (a === 'down' && i > 0) { S.layers.splice(i, 1); S.layers.splice(i - 1, 0, L); }
+      else if (a === 'vis') L.hidden = !L.hidden;
+      else if (a === 'lock') L.locked = !L.locked;
+      else if (a === 'del') { S.layers.splice(i, 1); if (S.sel === L.id) S.sel = null; }
+      else { select(L.id); return; }
+      commit(); syncUI(); requestDraw();
+    };
+    box.append(r);
+  });
+}
+
+/* ---------- Save: export, templates, backup ---------- */
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+async function makeExport() {
+  const res = +$('#exRes').value, k = res / W, fmt = $('#exFmt').value;
+  const c = document.createElement('canvas'); c.width = res; c.height = Math.round(H * k);
+  render(c.getContext('2d'), k, false); requestDraw();
+  const blob = await new Promise(r => c.toBlob(r, fmt === 'png' ? 'image/png' : 'image/jpeg', 0.92));
+  const name = (($('#exName').value.trim() || 'thumbnail').replace(/[^\w\- ]+/g, '') || 'thumbnail') + '.' + fmt;
+  const mb = blob.size / 1048576;
+  $('#exInfo').textContent = `${name}: ${c.width}×${c.height}, ${mb.toFixed(2)} MB` + (mb > 2 ? '. That is over 2 MB, which YouTube may refuse. Pick JPG or a smaller size.' : '');
+  return { blob, name };
+}
+$('#bExport').onclick = async () => { select(null); const { blob, name } = await makeExport(); download(blob, name); };
+$('#bExportTop').onclick = () => { openTab('save'); $('#bExport').click(); };
+$('#bShare').onclick = async () => {
+  select(null); const { blob, name } = await makeExport();
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); } catch (e) {} }
+  else { download(blob, name); toast('Sharing is not available here, so it was downloaded.'); }
+};
+async function renderTpls() {
+  const list = (await DB.all('templates')).sort((a, b) => b.added - a.added);
+  const g = $('#tplGrid');
+  g.replaceChildren(...list.map(t => {
+    const d = document.createElement('div'); d.className = 'tpl';
+    const im = document.createElement('img'); im.src = t.thumb; im.alt = t.name; im.title = 'Use this layout';
+    im.onclick = () => {
+      if (S.layers.length && !confirm(`Use "${t.name}"? This replaces the text and logos on the current thumbnail (the photo stays).`)) return;
+      S.layers = clone(t.layers).map(l => ({ ...l, id: uid() })); S.sel = null; commit(); syncUI(); requestDraw(); toast('Template applied. Tap the text to change the words.');
+    };
+    const row = document.createElement('div'); const nm = document.createElement('span'); nm.textContent = t.name;
+    const del = document.createElement('button'); del.textContent = 'Delete';
+    del.onclick = async () => { if (!confirm(`Delete template "${t.name}"?`)) return; await DB.del('templates', t.id); renderTpls(); };
+    row.append(nm, del); d.append(im, row); return d;
+  }));
+  if (!list.length) g.innerHTML = '<p class="note">No templates yet.</p>';
+}
+$('#bSaveTpl').onclick = async () => {
+  if (!S.layers.length) { toast('Add some text or logos first'); return; }
+  const name = prompt('Template name', 'My layout'); if (!name) return;
+  const c = document.createElement('canvas'); c.width = 320; c.height = 180; render(c.getContext('2d'), 0.25, false); requestDraw();
+  await DB.put('templates', { id: uid(), name, layers: JSON.parse(snap()).layers, thumb: c.toDataURL('image/jpeg', 0.75), added: Date.now() });
+  renderTpls(); toast('Template saved');
+};
+const toDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+$('#bBackup').onclick = async () => {
+  toast('Packing your library…');
+  const data = { app: 'rgf-thumb-studio', v: 1, at: new Date().toISOString(),
+    logos: await Promise.all(LIB.map(async i => ({ ...i, blob: await toDataURL(i.blob) }))),
+    templates: await DB.all('templates'), styles: await DB.all('styles'),
+    fonts: await Promise.all((await DB.all('fonts')).map(async f => ({ ...f, blob: await toDataURL(f.blob) }))) };
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), 'rgf-thumb-library.json');
+};
+$('#fRestore').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()); if (data.app !== 'rgf-thumb-studio') throw new Error('not a backup');
+    const fromURL = async u => (await fetch(u)).blob();
+    let n = 0;
+    for (const i of data.logos || []) { const it = { ...i, blob: await fromURL(i.blob) }; await DB.put('logos', it); n++; }
+    for (const t of data.templates || []) await DB.put('templates', t);
+    for (const s of data.styles || []) await DB.put('styles', s);
+    for (const ft of data.fonts || []) { const it = { ...ft, blob: await fromURL(ft.blob) }; await DB.put('fonts', it); try { await addFontFace(it.name, it.blob); } catch (err) {} }
+    await loadLibrary(); renderTpls(); buildFonts(); renderPresets(); requestDraw();
+    toast(`Loaded ${n} library images, ${(data.templates || []).length} templates, ${(data.styles || []).length} styles`);
+  } catch (err) { toast('That file is not a Thumb Studio backup.'); }
+};
+$('#bNew').onclick = () => {
+  if (!confirm('Start a new thumbnail? This clears the current picture (your library, styles and templates stay).')) return;
+  S.layers = []; S.sel = null; S.bg.img = null; photoBlob = null; S.moveBg = false; commit(); syncUI(); requestDraw(); openTab('photo');
+};
+
+/* ---------- Toast ---------- */
+let toastT;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
+
+/* ---------- Start ---------- */
+async function loadLibrary() {
+  LIB = (await DB.all('logos')).sort((a, b) => (b.added || 0) - (a.added || 0));
+  for (const it of LIB) if (!IMG.has(it.id)) { try { IMG.set(it.id, await blobImg(it.blob)); } catch (e) {} }
+  renderLib();
+}
+(async function init() {
+  await DB.open();
+  try {
+    for (const f of await DB.all('fonts')) { try { await addFontFace(f.name, f.blob); } catch (e) {} }
+    MYSTYLES = (await DB.all('styles')).sort((a, b) => a.added - b.added);
+    await seedBuiltins();
+    await loadLibrary();
+    const st = await DB.get('state', 'current');
+    if (st) {
+      if (st.photo && st.photo.blob) { IMG.set(st.photo.id, await blobImg(st.photo.blob)); photoBlob = st.photo.blob; }
+      Object.assign(S.bg, st.bg || {}); S.layers = st.layers || [];
+      if (S.bg.img && !IMG.has(S.bg.img)) S.bg.img = null;
+      if (st.lastFont) S.lastFont = st.lastFont; if (st.lastStyle) S.lastStyle = st.lastStyle;
+    }
+  } catch (e) { console.warn('storage', e); }
+  buildFonts(); renderTpls(); syncUI();
+  sizeCanvas(); new ResizeObserver(sizeCanvas).observe(cv);
+  commit();
+  Promise.all(FONTS.map(F => document.fonts.load(`${F.w} 40px "${F.f}"`).catch(() => {}))).then(() => { requestDraw(); renderPresets(); });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

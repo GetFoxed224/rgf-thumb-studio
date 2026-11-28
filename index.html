@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>RGF Thumb Studio</title>
+<meta name="theme-color" content="#14121a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Bangers&family=Luckiest+Guy&family=Titan+One&family=Lilita+One&family=Bowlby+One+SC&family=Archivo+Black&family=Russo+One&family=Black+Ops+One&family=Bungee&family=Passion+One:wght@400;900&family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Poppins:ital,wght@0,700;0,900;1,700;1,900&family=Rubik:ital,wght@0,700;0,900;1,700;1,900&family=Oswald:wght@500;700&family=Barlow+Condensed:ital,wght@0,700;0,900;1,700;1,900&family=Teko:wght@500;700&family=Chakra+Petch:ital,wght@0,700;1,700&family=Fredoka:wght@500;700&family=Permanent+Marker&family=Press+Start+2P&family=Squada+One&family=Alfa+Slab+One&family=Righteous&family=Staatliches&family=Kanit:ital,wght@0,800;0,900;1,800;1,900&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""> <span>RGF <b>Thumb Studio</b></span></div>
+  <div class="tools">
+    <button id="bUndo" title="Undo (Ctrl+Z)">↶</button>
+    <button id="bRedo" title="Redo (Ctrl+Y)">↷</button>
+    <button id="bDup" title="Duplicate (Ctrl+D)">⧉</button>
+    <button id="bDel" title="Delete (Del)">✕</button>
+    <button id="bSafe" title="Show the YouTube timestamp corner">⏱</button>
+    <button id="bExportTop" class="primary">Export</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" id="stage">
+    <div class="canvasWrap"><canvas id="cv" width="1280" height="720"></canvas>
+      <div class="drop" id="drop">Drop a photo here</div>
+      <div class="holdRing" id="holdRing"></div>
+    </div>
+    <div class="under">
+      <p class="hint" id="hint">Open a photo, add text, then drag it. <span class="pc">Wheel = size · Shift+wheel = turn · corner handles = size · top dot = turn.</span><span class="mob">Pinch = size + turn. Hold on the photo to cut out an object.</span></p>
+      <canvas id="mini" width="320" height="180" title="How it looks small in the YouTube grid"></canvas>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <nav class="tabs">
+      <button data-tab="photo" class="on">Photo</button>
+      <button data-tab="text">Text</button>
+      <button data-tab="style">Style</button>
+      <button data-tab="lib">Library</button>
+      <button data-tab="layers">Layers</button>
+      <button data-tab="save">Save</button>
+    </nav>
+
+    <!-- PHOTO -->
+    <div class="tab on" id="tab-photo">
+      <div class="btnRow">
+        <label class="btn primary">Open photo<input type="file" accept="image/*" id="fPhoto" hidden></label>
+        <button class="btn" id="bBlank">Blank background</button>
+      </div>
+      <label class="row"><span>Back colour</span><input type="color" data-bg="color"></label>
+      <label class="row chk"><span>Gradient back</span><input type="checkbox" data-bg="grad"></label>
+      <label class="row"><span>2nd colour</span><input type="color" data-bg="color2"></label>
+      <div class="sub">Position</div>
+      <div class="btnRow">
+        <button class="btn" id="bFill">Fill</button>
+        <button class="btn" id="bFit">Fit</button>
+        <button class="btn toggle" id="bMoveBg">Move photo</button>
+      </div>
+      <label class="row"><span>Zoom</span><input type="range" min="0.1" max="4" step="0.01" data-bg="scale"><output></output></label>
+      <div class="sub">Pop</div>
+      <label class="row"><span>Brightness</span><input type="range" min="50" max="160" data-bg="bright"><output></output></label>
+      <label class="row"><span>Contrast</span><input type="range" min="50" max="170" data-bg="contrast"><output></output></label>
+      <label class="row"><span>Colour boost</span><input type="range" min="0" max="250" data-bg="sat"><output></output></label>
+      <label class="row"><span>Blur</span><input type="range" min="0" max="20" step="0.5" data-bg="blur"><output></output></label>
+      <div class="sub">Cut out an object</div>
+      <p class="note">Hold your finger (or mouse) on an object in the photo for about half a second. Or use these:</p>
+      <div class="btnRow">
+        <button class="btn" id="bCutPhoto">Cut out from this photo</button>
+        <label class="btn">From another picture<input type="file" accept="image/*" id="fCutSrc" hidden></label>
+      </div>
+    </div>
+
+    <!-- TEXT -->
+    <div class="tab" id="tab-text">
+      <div class="btnRow"><button class="btn primary" id="bAddText">+ Add text</button></div>
+      <div class="needText">
+        <textarea id="tText" data-k="text" rows="2" placeholder="Type your text. Enter = new line"></textarea>
+        <div class="toggles">
+          <button data-tg="bold" title="Bold"><b>B</b></button>
+          <button data-tg="italic" title="Italic"><i>I</i></button>
+          <button data-tg="underline" title="Underline"><u>U</u></button>
+          <button data-tg="upper" title="ALL CAPS">AA</button>
+          <button data-tg="vertical" title="Vertical text">↕</button>
+          <span class="sep"></span>
+          <button data-al="left" title="Align left">⇤</button>
+          <button data-al="center" title="Centre">≡</button>
+          <button data-al="right" title="Align right">⇥</button>
+        </div>
+        <label class="row"><span>Size</span><input type="range" min="10" max="420" data-k="size"><output></output></label>
+        <label class="row"><span>Angle</span><input type="range" min="-180" max="180" data-k="rot"><output></output><button class="mini" id="bRot0">0</button></label>
+        <label class="row"><span>Letter gap</span><input type="range" min="-20" max="60" data-k="letter"><output></output></label>
+        <label class="row"><span>Line gap</span><input type="range" min="0.6" max="1.8" step="0.02" data-k="lineH"><output></output></label>
+        <div class="sub">Font <label class="linkBtn">+ add my own font<input type="file" accept=".ttf,.otf,.woff,.woff2" id="fFont" hidden></label></div>
+        <div class="fontList" id="fontList"></div>
+      </div>
+      <p class="empty">Tap <b>+ Add text</b>, or tap text on the picture to edit it.</p>
+    </div>
+
+    <!-- STYLE -->
+    <div class="tab" id="tab-style">
+      <div class="needText">
+        <div class="sub">Style packs</div>
+        <div class="styleGrid" id="presetGrid"></div>
+        <div class="sub">My styles <button class="linkBtn" id="bSaveStyle">+ save this style</button></div>
+        <div class="styleGrid" id="myStyleGrid"></div>
+        <details open><summary>Fill</summary>
+          <label class="row"><span>Colour</span><input type="color" data-s="fill"></label>
+          <label class="row chk"><span>Gradient</span><input type="checkbox" data-s="grad"></label>
+          <label class="row"><span>2nd colour</span><input type="color" data-s="fill2"></label>
+          <label class="row"><span>Direction</span><input type="range" min="0" max="360" data-s="gradAng"><output></output></label>
+        </details>
+        <details open><summary>Outlines</summary>
+          <label class="row"><span>Inner colour</span><input type="color" data-s="s1c"></label>
+          <label class="row"><span>Inner width</span><input type="range" min="0" max="0.3" step="0.005" data-s="s1w"><output></output></label>
+          <label class="row"><span>Outer colour</span><input type="color" data-s="s2c"></label>
+          <label class="row"><span>Outer width</span><input type="range" min="0" max="0.3" step="0.005" data-s="s2w"><output></output></label>
+        </details>
+        <details><summary>Shadow / glow</summary>
+          <label class="row"><span>Colour</span><input type="color" data-s="shc"></label>
+          <label class="row"><span>Strength</span><input type="range" min="0" max="1" step="0.05" data-s="sho"><output></output></label>
+          <label class="row"><span>Softness</span><input type="range" min="0" max="60" data-s="shb"><output></output></label>
+          <label class="row"><span>Across</span><input type="range" min="-30" max="30" data-s="shx"><output></output></label>
+          <label class="row"><span>Down</span><input type="range" min="-30" max="30" data-s="shy"><output></output></label>
+        </details>
+        <details><summary>3D depth</summary>
+          <label class="row"><span>Colour</span><input type="color" data-s="dc"></label>
+          <label class="row"><span>Depth</span><input type="range" min="0" max="20" data-s="dw"><output></output></label>
+          <label class="row"><span>Direction</span><input type="range" min="0" max="360" data-s="da"><output></output></label>
+        </details>
+        <details><summary>Box behind text</summary>
+          <label class="row chk"><span>Show box</span><input type="checkbox" data-s="box"></label>
+          <label class="row chk"><span>One box per line</span><input type="checkbox" data-s="bline"></label>
+          <label class="row"><span>Colour</span><input type="color" data-s="bc"></label>
+          <label class="row"><span>Padding</span><input type="range" min="0" max="0.8" step="0.01" data-s="bpad"><output></output></label>
+          <label class="row"><span>Round corners</span><input type="range" min="0" max="0.5" step="0.01" data-s="brad"><output></output></label>
+          <label class="row"><span>Slant</span><input type="range" min="-25" max="25" data-s="bskew"><output></output></label>
+        </details>
+      </div>
+      <p class="empty">Select some text first.</p>
+    </div>
+
+    <!-- LIBRARY -->
+    <div class="tab" id="tab-lib">
+      <div class="btnRow">
+        <label class="btn primary">+ Add logos / images<input type="file" accept="image/*" multiple id="fLogo" hidden></label>
+      </div>
+      <input type="search" id="libSearch" placeholder="Search name or tag (e.g. nintendo, console)">
+      <div class="tagBar" id="tagBar"></div>
+      <div class="libGrid" id="libGrid"></div>
+      <div class="needImage">
+        <div class="sub">Selected image</div>
+        <label class="row"><span>Size</span><input type="range" min="0.02" max="4" step="0.01" data-k="scale"><output></output></label>
+        <label class="row"><span>Angle</span><input type="range" min="-180" max="180" data-k="rot"><output></output></label>
+        <label class="row"><span>See-through</span><input type="range" min="0.1" max="1" step="0.05" data-k="opacity"><output></output></label>
+        <label class="row"><span>Sticker edge</span><input type="range" min="0" max="30" data-k="outline"><output></output></label>
+        <label class="row"><span>Edge colour</span><input type="color" data-k="outlineC"></label>
+        <label class="row"><span>Shadow</span><input type="range" min="0" max="60" data-k="shadow"><output></output></label>
+        <div class="btnRow"><button class="btn" id="bFlip">Flip</button></div>
+      </div>
+    </div>
+
+    <!-- LAYERS -->
+    <div class="tab" id="tab-layers">
+      <p class="note">Top of the list = in front.</p>
+      <div id="layerList"></div>
+    </div>
+
+    <!-- SAVE -->
+    <div class="tab" id="tab-save">
+      <div class="sub">Export</div>
+      <label class="row"><span>File name</span><input type="text" id="exName" value="thumbnail"></label>
+      <label class="row"><span>Size</span><select id="exRes"><option value="1280">1280 × 720</option><option value="1920" selected>1920 × 1080</option><option value="3840">3840 × 2160</option></select></label>
+      <label class="row"><span>Type</span><select id="exFmt"><option value="jpg">JPG (small)</option><option value="png">PNG (sharpest)</option></select></label>
+      <div class="btnRow">
+        <button class="btn primary" id="bExport">Download</button>
+        <button class="btn" id="bShare">Share…</button>
+      </div>
+      <p class="note" id="exInfo"></p>
+
+      <div class="sub">Templates</div>
+      <p class="note">Save the text and logo layout (not the photo). Next time: open a photo, tap a template, change the words.</p>
+      <div class="btnRow"><button class="btn" id="bSaveTpl">+ Save layout as template</button></div>
+      <div class="tplGrid" id="tplGrid"></div>
+
+      <div class="sub">Move your library between PC and phone</div>
+      <div class="btnRow">
+        <button class="btn" id="bBackup">Back up library</button>
+        <label class="btn">Load backup<input type="file" accept=".json,application/json" id="fRestore" hidden></label>
+      </div>
+      <div class="sub">Start again</div>
+      <div class="btnRow"><button class="btn danger" id="bNew">New thumbnail</button></div>
+    </div>
+  </aside>
+</main>
+
+<!-- CUT-OUT EDITOR -->
+<div class="modal" id="cutModal" hidden>
+  <div class="cutBox">
+    <div class="cutHead">
+      <b>Cut out</b>
+      <span id="cutStatus">Loading…</span>
+    </div>
+    <div class="cutStage"><canvas id="cutCv"></canvas></div>
+    <div class="cutTools">
+      <button class="btn toggle on" id="cutAdd">+ Tap to add</button>
+      <button class="btn toggle" id="cutSub">− Tap to remove</button>
+      <button class="btn" id="cutReset">Start over</button>
+    </div>
+    <div class="cutTools">
+      <input type="text" id="cutName" placeholder="Name (e.g. Odin 3 Portal white)">
+      <input type="text" id="cutTags" placeholder="Tags, comma separated (e.g. ayn, handheld)">
+    </div>
+    <div class="cutTools">
+      <button class="btn" id="cutCancel">Cancel</button>
+      <button class="btn" id="cutSave">Save to library</button>
+      <button class="btn primary" id="cutPlace">Save + put on thumbnail</button>
+    </div>
+  </div>
+</div>
+
+<!-- TAG EDITOR -->
+<div class="modal" id="tagModal" hidden>
+  <div class="cutBox small">
+    <div class="cutHead"><b>Library item</b></div>
+    <img id="tagImg" alt="">
+    <input type="text" id="tagName" placeholder="Name">
+    <input type="text" id="tagTags" placeholder="Tags, comma separated">
+    <div class="cutTools">
+      <button class="btn danger" id="tagDel">Delete</button>
+      <button class="btn" id="tagCancel">Cancel</button>
+      <button class="btn primary" id="tagOk">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

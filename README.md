@@ -1,0 +1,33 @@
+# RGF Thumb Studio
+
+A YouTube thumbnail maker that runs on PC (Chrome/Edge) and Android (Chrome) and installs as an app.
+Text is drawn by code, so a style looks the same every time. No AI changes your photo.
+
+## Use it on this PC
+    node tools/serve.js
+Then open http://localhost:8787. In Chrome/Edge, use the install icon in the address bar to make it an app.
+
+## Use it on Android
+Android needs the app on an https web address (for example GitHub Pages or Netlify, both free).
+Open that address in Chrome, then menu > "Add to Home screen" / "Install app".
+Your photos, library, styles and templates stay on each device. Nothing is uploaded.
+
+## Moving your library between PC and phone
+Save tab > "Back up library" makes one file. On the other device: Save tab > "Load backup".
+
+## Controls
+- PC: drag to move. Mouse wheel = size. Shift+wheel = turn. Corner squares = size. Top dot = turn.
+  Arrow keys = nudge (Shift = 10px). Ctrl+Z / Ctrl+Y = undo / redo. Ctrl+D = duplicate. Del = delete.
+  Paste (Ctrl+V) or drop a picture to use it as the photo.
+- Android: drag with one finger. Pinch = size and turn together. Double-tap text to edit it.
+- Both: hold on an object in the photo for half a second to cut it out (sticker style).
+  Tap more spots to add, or switch to "remove" and tap parts to drop. Save it with a name and tags.
+
+## Cut-out tool
+Uses the SlimSAM "Segment Anything" model (Apache-2.0) through transformers.js. It runs on your device.
+The first use downloads about 15-40 MB from Hugging Face. After that it is cached and works offline.
+
+## Files
+- index.html, styles.css, app.js: the app
+- sw.js, manifest.webmanifest, icon*: install/offline support
+- tools/serve.js: local test server. tools/make-icons.js: rebuilds the PNG icons
