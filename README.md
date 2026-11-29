@@ -26,7 +26,9 @@ Save tab > "Back up library" makes one file. On the other device: Save tab > "Lo
   Paste (Ctrl+V) or drop a picture to use it as the photo.
 - Android: drag with one finger. Pinch = size and turn together. Double-tap text to edit it.
 - Both: hold on an object in the photo for half a second to cut it out (sticker style).
-  Tap more spots to add, or switch to "remove" and tap parts to drop. Save it with a name and tags.
+  In the cut-out window: + Add / - Remove = tap parts in or out. Box = drag around the whole object (most reliable).
+  Bigger / Smaller = switch between the model's guesses (part vs whole thing). Paint / Erase = fix edges by hand.
+  Undo steps back. Save it with a name and tags.
 
 ## Cut-out tool
 Uses the SlimSAM "Segment Anything" model (Apache-2.0) through transformers.js. It runs on your device.

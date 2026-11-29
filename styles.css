@@ -110,11 +110,16 @@ summary{cursor:pointer;font-weight:700;padding:6px 0}
 .cutBox.small img{max-height:200px;object-fit:contain;background:repeating-conic-gradient(#2a2733 0 25%,#221f2a 0 50%) 0 0/14px 14px;border-radius:8px}
 .cutHead{display:flex;justify-content:space-between;gap:8px;align-items:center}
 #cutStatus{color:var(--accent2);font-size:13px;text-align:right}
-.cutStage{flex:1;min-height:0;display:flex;justify-content:center;background:#0b0a0f;border-radius:8px;overflow:hidden}
-#cutCv{max-width:100%;max-height:60vh;touch-action:none;cursor:crosshair}
+.cutBox{overflow:auto}
+.cutStage{flex:1 0 auto;min-height:min(45vh,280px);align-items:center;display:flex;justify-content:center;background:#0b0a0f;border-radius:8px;overflow:hidden}
+#cutCv{max-width:100%;max-height:max(60vh,260px);touch-action:none;cursor:crosshair}
 .cutTools{display:flex;gap:8px;flex-wrap:wrap}
 .cutTools input{flex:1;min-width:180px}
 .cutTools .btn{flex:1}
+.cutModes .btn{flex:1 1 0;min-width:0;padding:8px 6px;white-space:nowrap;font-size:13.5px}
+.brushRow{align-items:center;color:var(--dim);font-size:13px}
+.brushRow[hidden]{display:none}
+.cutTools.brushRow input{flex:1;min-width:0;padding:0;border:0;background:none}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#000e;border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;transition:transform .25s;max-width:90vw;text-align:center}
 .toast.on{transform:translateX(-50%) translateY(0)}
 

@@ -213,11 +213,20 @@
       <span id="cutStatus">Loading…</span>
     </div>
     <div class="cutStage"><canvas id="cutCv"></canvas></div>
-    <div class="cutTools">
-      <button class="btn toggle on" id="cutAdd">+ Tap to add</button>
-      <button class="btn toggle" id="cutSub">− Tap to remove</button>
+    <div class="cutTools cutModes" id="cutModes">
+      <button class="btn toggle on" data-m="add" title="Tap the object to pick it">+ Add</button>
+      <button class="btn toggle" data-m="sub" title="Tap parts you do not want">− Remove</button>
+      <button class="btn toggle" data-m="box" title="Drag a box around the whole object">▭ Box</button>
+      <button class="btn toggle" data-m="paint" title="Paint in missing parts by hand">🖌 Paint</button>
+      <button class="btn toggle" data-m="erase" title="Paint away extra parts by hand">⌫ Erase</button>
+    </div>
+    <div class="cutTools cutModes">
+      <button class="btn" id="cutSmaller" title="Show the model's smaller guess">− Smaller</button>
+      <button class="btn" id="cutBigger" title="Show the model's bigger guess (whole object)">+ Bigger</button>
+      <button class="btn" id="cutUndo">↶ Undo</button>
       <button class="btn" id="cutReset">Start over</button>
     </div>
+    <label class="cutTools brushRow" id="cutBrushRow" hidden><span>Brush size</span><input type="range" id="cutBrush" min="0.5" max="12" step="0.5" value="3"></label>
     <div class="cutTools">
       <input type="text" id="cutName" placeholder="Name (e.g. Odin 3 Portal white)">
       <input type="text" id="cutTags" placeholder="Tags, comma separated (e.g. ayn, handheld)">

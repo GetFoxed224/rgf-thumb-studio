@@ -716,7 +716,7 @@ async function seedBuiltins() {
 }
 
 /* ---------- Hold to cut out (Segment Anything, runs on this device) ---------- */
-const Cut = { src: null, pts: [], mask: null, maskCv: null, inputs: null, emb: null, mode: 1, token: 0, box: null };
+const Cut = { src: null, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, inputs: null, emb: null, mode: 'add', token: 0, box: null, drag: null, hover: null };
 let samP = null, samForceWasm = false;
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
 const SAM_ID = 'Xenova/slimsam-77-uniform';
@@ -759,31 +759,80 @@ async function samEncode(tok) {
     Cut.inputs = inputs; Cut.emb = emb;
   } finally { URL.revokeObjectURL(url); }
 }
-async function samDecode() {
+// Runs the model for a set of taps. Returns its 3 guesses (small part, middle, whole thing) with score, area and bounds.
+async function samRun(pts) {
   const { T, model, processor } = await getSam();
   const [rh, rw] = Cut.inputs.reshaped_input_sizes[0];
   const sw = Cut.src.width, sh = Cut.src.height;
-  const pts = Cut.pts.map(p => [p.x / sw * rw, p.y / sh * rh]);
-  const input_points = new T.Tensor('float32', pts.flat(), [1, 1, pts.length, 2]);
-  const input_labels = new T.Tensor('int64', BigInt64Array.from(Cut.pts.map(p => BigInt(p.l))), [1, 1, pts.length]);
-  const out = await model({ ...Cut.emb, input_points, input_labels });
-  const masks = await processor.post_process_masks(out.pred_masks, Cut.inputs.original_sizes, Cut.inputs.reshaped_input_sizes);
-  const m = masks[0], scores = out.iou_scores.data;
-  let best = 0; for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
-  const mh = m.dims[m.dims.length - 2], mw = m.dims[m.dims.length - 1], size = mh * mw;
-  Cut.mask = { w: mw, h: mh, data: m.data.subarray(best * size, (best + 1) * size) };
-}
-function buildMaskCanvas() {
-  const { w, h, data } = Cut.mask;
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'), id = x.createImageData(w, h), d = id.data;
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let i = 0; i < data.length; i++) if (data[i]) {
-    d[i * 4 + 3] = 255; const px = i % w, py = (i / w) | 0;
-    if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+  const P = pts.map(p => [p.x / sw * rw, p.y / sh * rh]);
+  const out = await model({ ...Cut.emb,
+    input_points: new T.Tensor('float32', P.flat(), [1, 1, P.length, 2]),
+    input_labels: new T.Tensor('int64', BigInt64Array.from(pts.map(p => BigInt(p.l))), [1, 1, P.length]) });
+  const m = (await processor.post_process_masks(out.pred_masks, Cut.inputs.original_sizes, Cut.inputs.reshaped_input_sizes))[0];
+  const h = m.dims[m.dims.length - 2], w = m.dims[m.dims.length - 1], size = w * h, res = [];
+  for (let k = 0; k < 3; k++) {
+    const data = m.data.subarray(k * size, (k + 1) * size);
+    let a = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let i = 0; i < size; i++) if (data[i]) { a++; const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    res.push({ data, w, h, s: out.iou_scores.data[k], a, b: [x0, y0, x1, y1] });
   }
-  x.putImageData(id, 0, 0);
-  Cut.maskCv = c; Cut.box = x1 >= 0 ? { x0, y0, x1, y1 } : null;
+  return res;
+}
+const boxIou = (a, b) => {
+  if (a[2] < 0) return 0;
+  const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), I = ix * iy;
+  return I / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - I);
+};
+// Which guess to show. The model's most "confident" guess is often a small part (a screen, a button),
+// so prefer the biggest guess that is nearly as confident. With a box, pick the guess that fills the box best.
+function autoPick(c, rect) {
+  let best = -1;
+  if (rect) { let bv = -1; c.forEach((m, i) => { const v = boxIou(m.b, rect) * m.s; if (v > bv) { bv = v; best = i; } }); return best; }
+  const top = Math.max(...c.map(m => m.s));
+  c.forEach((m, i) => { if (m.a && m.s >= top - 0.1 && (best < 0 || m.a > c[best].a)) best = i; });
+  return best < 0 ? 0 : best;
+}
+// A box has no direct input in this model, so try taps at 5 spots inside it and keep the one whose guess fills the box best.
+async function boxSearch(rect) {
+  const [x0, y0, x1, y1] = rect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0;
+  let best = null;
+  for (const [x, y] of [[cx, cy], [cx - w * .25, cy - h * .25], [cx + w * .25, cy - h * .25], [cx - w * .25, cy + h * .25], [cx + w * .25, cy + h * .25]]) {
+    const pt = { x, y, l: 1 };
+    for (const m of await samRun([pt])) { const v = boxIou(m.b, rect) * m.s; if (!best || v > best.v) best = { v, pt }; }
+  }
+  return best.pt;
+}
+function paintSeg(x, s, a, b) {
+  x.save(); x.globalCompositeOperation = s.add ? 'source-over' : 'destination-out';
+  x.strokeStyle = x.fillStyle = '#fff'; x.lineWidth = s.r * 2; x.lineCap = x.lineJoin = 'round';
+  if (!b || (a.x === b.x && a.y === b.y)) { x.beginPath(); x.arc(a.x, a.y, s.r, 0, Math.PI * 2); x.fill(); }
+  else { x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
+  x.restore();
+}
+function paintStroke(x, s) { paintSeg(x, s, s.pts[0]); for (let i = 1; i < s.pts.length; i++) paintSeg(x, s, s.pts[i - 1], s.pts[i]); }
+function maskBounds(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width;
+  let x0 = w, y0 = c.height, x1 = -1, y1 = -1;
+  for (let i = 3, p = 0; i < d.length; i += 4, p++) if (d[i] > 127) { const x = p % w, y = (p / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 >= 0 ? { x0, y0, x1, y1 } : null;
+}
+// The final shape = the chosen guess (kept inside the box, if there is one) + paint strokes - erase strokes.
+function rebuildMask() {
+  const w = Cut.src.width, h = Cut.src.height;
+  const c = Cut.maskCv || document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  if (Cut.cands && Cut.pick != null) {
+    const m = Cut.cands[Cut.pick], t = document.createElement('canvas'); t.width = m.w; t.height = m.h;
+    const tx = t.getContext('2d'), id = tx.createImageData(m.w, m.h);
+    for (let i = 0; i < m.data.length; i++) if (m.data[i]) id.data[i * 4 + 3] = 255;
+    tx.putImageData(id, 0, 0); x.drawImage(t, 0, 0, w, h);
+    if (Cut.rect) {
+      const [x0, y0, x1, y1] = Cut.rect, mx = (x1 - x0) * .03, my = (y1 - y0) * .03;
+      x.save(); x.globalCompositeOperation = 'destination-in'; x.fillRect(x0 - mx, y0 - my, x1 - x0 + 2 * mx, y1 - y0 + 2 * my); x.restore();
+    }
+  }
+  for (const s of Cut.strokes) paintStroke(x, s);
+  Cut.maskCv = c; Cut.box = maskBounds(c);
 }
 function objectCanvas() {
   const w = Cut.src.width, h = Cut.src.height;
@@ -800,50 +849,128 @@ function drawCut() {
     const o = objectCanvas();
     x.save(); x.shadowColor = '#ffffff'; x.shadowBlur = Math.max(6, c.width / 150); x.drawImage(o, 0, 0); x.drawImage(o, 0, 0); x.restore();
   }
+  const lw = Math.max(2, c.width / 400);
+  const dashRect = (r, col) => { x.save(); x.setLineDash([lw * 4, lw * 3]); x.lineWidth = lw; x.strokeStyle = col; x.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); x.restore(); };
+  if (Cut.rect) dashRect(Cut.rect, '#ffd23f');
+  if (Cut.drag && Cut.drag.t === 'box') { const { a, b } = Cut.drag; dashRect([Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)], '#2b8cff'); }
   const r = Math.max(8, c.width / 90);
   for (const p of Cut.pts) {
     x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.fillStyle = p.l ? '#22e04b' : '#ff4d5e'; x.fill(); x.lineWidth = r / 3; x.strokeStyle = '#fff'; x.stroke();
     x.fillStyle = '#fff'; x.fillRect(p.x - r * 0.55, p.y - r * 0.12, r * 1.1, r * 0.24); if (p.l) x.fillRect(p.x - r * 0.12, p.y - r * 0.55, r * 0.24, r * 1.1);
   }
+  if (Cut.hover && (Cut.mode === 'paint' || Cut.mode === 'erase')) {
+    x.beginPath(); x.arc(Cut.hover.x, Cut.hover.y, brushR(), 0, Math.PI * 2); x.lineWidth = lw; x.strokeStyle = Cut.mode === 'paint' ? '#22e04b' : '#ff4d5e'; x.stroke();
+  }
 }
+let cutRaf = 0;
+function drawCutSoon() { if (!cutRaf) cutRaf = requestAnimationFrame(() => { cutRaf = 0; drawCut(); }); }
+const CUT_HINT = {
+  add: 'Tap the object. Tap more spots to add missing parts.',
+  sub: 'Tap parts you do not want.',
+  box: 'Drag a box around the whole object.',
+  paint: 'Paint over parts that are missing.',
+  erase: 'Paint over parts to remove.'
+};
+// Model runs one at a time; if taps pile up, only the newest is worked out.
+let decodeQ = Promise.resolve(), decodeGen = 0;
+function queueDecode() { const g = ++decodeGen, tok = Cut.token; decodeQ = decodeQ.then(() => g === decodeGen ? runDecode(tok) : null); return decodeQ; }
 async function runDecode(tok) {
-  if (!Cut.pts.length) { Cut.mask = Cut.maskCv = Cut.box = null; drawCut(); return; }
+  if (!Cut.pts.length && !Cut.rect) { Cut.cands = null; Cut.pick = null; rebuildMask(); drawCut(); cutStatus(CUT_HINT[Cut.mode]); return; }
   if (!Cut.emb) { cutStatus('Still getting ready… your tap is saved'); drawCut(); return; }
   cutStatus('Finding the edges…'); drawCut();
   try {
-    await samDecode(); if (tok !== Cut.token) return;
-    buildMaskCanvas(); drawCut();
-    cutStatus(Cut.box ? 'Happy? Name it and save. Not right? Tap more spots to add, or switch to remove.' : 'Nothing found there. Tap the middle of the object.');
+    let prompts = [...Cut.pts];
+    if (Cut.rect) { if (!Cut.rectPt) Cut.rectPt = await boxSearch(Cut.rect); if (tok !== Cut.token) return; prompts = [Cut.rectPt, ...prompts]; }
+    if (!prompts.some(p => p.l === 1)) { Cut.cands = null; Cut.pick = null; rebuildMask(); drawCut(); cutStatus('First tap the object with "+ Add" or draw a box.'); return; }
+    const c = await samRun(prompts); if (tok !== Cut.token) return;
+    Cut.cands = c; Cut.pick = autoPick(c, Cut.rect); rebuildMask(); drawCut();
+    cutStatus(Cut.box ? 'Happy? Save it. Not right? Try Bigger/Smaller, a box, or paint the edges.' : 'Nothing found there. Tap the middle of the object or draw a box.');
   } catch (e) { console.error(e); cutStatus('Cut-out failed: ' + (e.message || e)); }
 }
+function cutSize(dir) {
+  if (!Cut.cands) { toast('Tap the object or draw a box first'); return; }
+  const order = [0, 1, 2].filter(i => Cut.cands[i].a > 0).sort((a, b) => Cut.cands[a].a - Cut.cands[b].a);
+  const j = order.indexOf(Cut.pick) + dir;
+  if (j < 0 || j >= order.length) { toast(dir > 0 ? 'That is the biggest guess. Draw a box, tap more spots, or paint.' : 'That is the smallest guess. Tap "− Remove" on parts, or erase.'); return; }
+  Cut.hist.push({ t: 'pick', prev: Cut.pick }); Cut.pick = order[j]; rebuildMask(); drawCut();
+}
+function cutUndo() {
+  const h = Cut.hist.pop(); if (!h) { toast('Nothing to undo'); return; }
+  if (h.t === 'pt') { Cut.pts.pop(); queueDecode(); }
+  else if (h.t === 'rect') { Cut.rect = h.prev; Cut.rectPt = h.prevPt; queueDecode(); }
+  else if (h.t === 'stroke') { Cut.strokes.pop(); rebuildMask(); drawCut(); }
+  else if (h.t === 'pick') { Cut.pick = h.prev; rebuildMask(); drawCut(); }
+}
+const brushR = () => Cut.src.width * (+$('#cutBrush').value) / 200;
 async function openCut(srcCanvas, firstPt) {
   const tok = ++Cut.token;
-  Object.assign(Cut, { src: srcCanvas, pts: [], mask: null, maskCv: null, box: null, inputs: null, emb: null });
-  setCutMode(1);
+  Object.assign(Cut, { src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
+  setCutMode('add');
   const cc = $('#cutCv'); cc.width = srcCanvas.width; cc.height = srcCanvas.height;
   $('#cutName').value = ''; $('#cutTags').value = ''; $('#cutModal').hidden = false;
-  if (firstPt) Cut.pts.push({ x: firstPt.x, y: firstPt.y, l: 1 });
+  if (firstPt) { Cut.pts.push({ x: firstPt.x, y: firstPt.y, l: 1 }); Cut.hist.push({ t: 'pt' }); }
   drawCut();
   cutStatus(samP ? 'Getting ready…' : 'Loading the cut-out tool (first time downloads it, then it works offline)…');
   try {
     await samEncode(tok); if (tok !== Cut.token) return;
-    if (Cut.pts.length) await runDecode(tok); else cutStatus('Tap the object you want to cut out.');
+    if (Cut.pts.length || Cut.rect) await queueDecode(); else cutStatus('Tap the object you want, or pick "Box" and drag around it.');
   } catch (e) {
     console.error(e);
     if (tok === Cut.token) cutStatus('Could not load the cut-out tool (needs internet the first time): ' + (e.message || e));
   }
 }
 function closeCut() { Cut.token++; $('#cutModal').hidden = true; }
-function setCutMode(m) { Cut.mode = m; $('#cutAdd').classList.toggle('on', m === 1); $('#cutSub').classList.toggle('on', m === 0); }
-$('#cutAdd').onclick = () => setCutMode(1);
-$('#cutSub').onclick = () => setCutMode(0);
-$('#cutReset').onclick = () => { Cut.pts = []; Cut.mask = Cut.maskCv = Cut.box = null; drawCut(); cutStatus('Tap the object you want to cut out.'); setCutMode(1); };
+function setCutMode(m) {
+  Cut.mode = m;
+  document.querySelectorAll('#cutModes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#cutBrushRow').hidden = !(m === 'paint' || m === 'erase');
+  if (Cut.src && Cut.emb) cutStatus(CUT_HINT[m]);
+  if (Cut.src) drawCut();
+}
+document.querySelectorAll('#cutModes [data-m]').forEach(b => b.onclick = () => setCutMode(b.dataset.m));
+$('#cutSmaller').onclick = () => cutSize(-1);
+$('#cutBigger').onclick = () => cutSize(1);
+$('#cutUndo').onclick = cutUndo;
+$('#cutReset').onclick = () => { Object.assign(Cut, { pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [] }); rebuildMask(); setCutMode('add'); cutStatus('Tap the object you want, or pick "Box" and drag around it.'); };
 $('#cutCancel').onclick = closeCut;
-$('#cutCv').addEventListener('pointerdown', e => {
-  const c = $('#cutCv'), r = c.getBoundingClientRect();
-  Cut.pts.push({ x: (e.clientX - r.left) / r.width * c.width, y: (e.clientY - r.top) / r.height * c.height, l: Cut.mode });
-  runDecode(Cut.token);
-});
+{
+  const cc = $('#cutCv');
+  const at = e => { const r = cc.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cc.width, y: (e.clientY - r.top) / r.height * cc.height }; };
+  cc.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return;
+    e.preventDefault(); try { cc.setPointerCapture(e.pointerId); } catch (err) {}
+    const p = at(e);
+    if (Cut.mode === 'add' || Cut.mode === 'sub') { Cut.pts.push({ ...p, l: Cut.mode === 'add' ? 1 : 0 }); Cut.hist.push({ t: 'pt' }); queueDecode(); return; }
+    if (Cut.mode === 'box') { Cut.drag = { t: 'box', a: p, b: p }; drawCut(); return; }
+    const s = { add: Cut.mode === 'paint', r: brushR(), pts: [p] };
+    Cut.drag = { t: 'brush', s };
+    if (!Cut.maskCv) rebuildMask();
+    paintSeg(Cut.maskCv.getContext('2d'), s, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    drawCutSoon();
+  });
+  cc.addEventListener('pointermove', e => {
+    if (!e.isPrimary) return;
+    const p = at(e); Cut.hover = e.pointerType === 'mouse' ? p : null;
+    const d = Cut.drag;
+    if (d && d.t === 'box') d.b = p;
+    else if (d && d.t === 'brush') { const s = d.s, last = s.pts[s.pts.length - 1]; s.pts.push(p); paintSeg(Cut.maskCv.getContext('2d'), s, last, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 }; }
+    if (d || Cut.hover) drawCutSoon();
+  });
+  const end = e => {
+    if (!e.isPrimary) return;
+    const d = Cut.drag; Cut.drag = null; if (!d) return;
+    if (d.t === 'box') {
+      const r = [Math.min(d.a.x, d.b.x), Math.min(d.a.y, d.b.y), Math.max(d.a.x, d.b.x), Math.max(d.a.y, d.b.y)];
+      const minSide = cc.width / 40;
+      if (r[2] - r[0] < minSide || r[3] - r[1] < minSide) { Cut.pts.push({ ...d.a, l: 1 }); Cut.hist.push({ t: 'pt' }); }
+      else { Cut.hist.push({ t: 'rect', prev: Cut.rect, prevPt: Cut.rectPt }); Cut.rect = r; Cut.rectPt = null; }
+      queueDecode();
+    } else { Cut.strokes.push(d.s); Cut.hist.push({ t: 'stroke' }); rebuildMask(); drawCut(); }
+  };
+  cc.addEventListener('pointerup', end);
+  cc.addEventListener('pointercancel', end);
+  cc.addEventListener('pointerleave', () => { if (Cut.hover) { Cut.hover = null; drawCutSoon(); } });
+}
 async function saveCut(place) {
   if (!Cut.box) { toast('Tap the object first'); return; }
   const o = objectCanvas(), b = Cut.box, pad = 3;
