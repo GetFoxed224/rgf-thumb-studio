@@ -80,7 +80,7 @@ const DB = {
 
 /* ---------- State ---------- */
 const S = {
-  bg: { img: null, color: '#1b1b1f', color2: '#5b1fb8', grad: false, x: W / 2, y: H / 2, scale: 1, bright: 100, contrast: 100, sat: 100, blur: 0 },
+  bg: { img: null, color: '#1b1b1f', color2: '#5b1fb8', grad: false, x: W / 2, y: H / 2, scale: 1, rot: 0, bright: 100, contrast: 100, sat: 100, blur: 0 },
   layers: [], sel: null, moveBg: false, safe: false,
   lastFont: 'Anton', lastStyle: clone(PRESETS[0].style)
 };
@@ -269,7 +269,7 @@ function render(c, k, overlay) {
     if (b.blur > 0) f.push(`blur(${b.blur * k}px)`);
     c.filter = f.join(' ') || 'none';
     const w = im.naturalWidth * b.scale, h = im.naturalHeight * b.scale;
-    c.drawImage(im, b.x - w / 2, b.y - h / 2, w, h);
+    c.translate(b.x, b.y); c.rotate(rad(b.rot || 0)); c.drawImage(im, -w / 2, -h / 2, w, h);
     c.restore();
   }
   for (const L of S.layers) { if (L.hidden) continue; if (L.type === 'text') drawText(c, L); else drawImg(c, L); }
@@ -419,7 +419,7 @@ function startPinch() {
 function updatePinch() {
   const [a, b] = [...ptrs.values()], P = pinch, t = P.t;
   setScale(t, P.s0 * Math.hypot(b.x - a.x, b.y - a.y) / P.d0);
-  if (t !== S.bg) t.rot = snapRot(P.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - P.a0) * 180 / Math.PI, 3);
+  t.rot = snapRot(P.r0 + (Math.atan2(b.y - a.y, b.x - a.x) - P.a0) * 180 / Math.PI, 3);
   t.x = P.x0 + (a.x + b.x) / 2 - P.m0.x; t.y = P.y0 + (a.y + b.y) / 2 - P.m0.y;
   requestDraw(); syncFields();
 }
@@ -427,7 +427,7 @@ cv.addEventListener('wheel', e => {
   const t = S.moveBg ? S.bg : selLayer(); if (!t || t.locked) return;
   e.preventDefault();
   const d = e.deltaY || e.deltaX;
-  if (e.shiftKey || e.altKey) { if (t !== S.bg) t.rot = snapRot((t.rot || 0) + (d > 0 ? 2 : -2), 0); }
+  if (e.shiftKey || e.altKey) { t.rot = snapRot((t.rot || 0) + (d > 0 ? 2 : -2), 0); }
   else setScale(t, getScale(t) * Math.exp(-clamp(d, -200, 200) * 0.0015));
   requestDraw(); syncFields(); clearTimeout(wheelT); wheelT = setTimeout(commit, 400);
 }, { passive: false });
@@ -637,7 +637,8 @@ async function shrink(blob, max, type, q = 0.93) {
 }
 function fitBg(mode) {
   const im = IMG.get(S.bg.img); if (!im) return;
-  S.bg.scale = +(mode === 'fit' ? Math.min(W / im.naturalWidth, H / im.naturalHeight) : Math.max(W / im.naturalWidth, H / im.naturalHeight)).toFixed(4);
+  const a = rad(S.bg.rot || 0), iw = Math.abs(im.naturalWidth * Math.cos(a)) + Math.abs(im.naturalHeight * Math.sin(a)), ih = Math.abs(im.naturalWidth * Math.sin(a)) + Math.abs(im.naturalHeight * Math.cos(a));
+  S.bg.scale = +(mode === 'fit' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih)).toFixed(4);
   S.bg.x = W / 2; S.bg.y = H / 2;
 }
 async function setPhoto(file) {
@@ -651,6 +652,10 @@ async function setPhoto(file) {
 $('#fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(f); };
 $('#bBlank').onclick = () => { S.bg.img = null; photoBlob = null; commit(); requestDraw(); };
 $('#bFill').onclick = () => { fitBg('fill'); commit(); syncFields(); requestDraw(); };
+const turnBg = d => { S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); };
+$('#bTurnL').onclick = () => turnBg(-90);
+$('#bTurnR').onclick = () => turnBg(90);
+$('#bTurn0').onclick = e => { e.preventDefault(); turnBg(null); };
 $('#bFit').onclick = () => { fitBg('fit'); commit(); syncFields(); requestDraw(); };
 $('#bMoveBg').onclick = () => { S.moveBg = !S.moveBg; if (S.moveBg) S.sel = null; syncUI(); requestDraw(); toast(S.moveBg ? 'Drag / pinch / wheel now moves the photo' : 'Photo locked'); };
 const stage = $('#stage');
@@ -1127,11 +1132,17 @@ function canvasFromImage(im, max = 1600) {
 }
 function openCutFromPhoto(p) {
   const im = IMG.get(S.bg.img); if (!im) { toast('Open a photo first'); return; }
-  const { c, k } = canvasFromImage(im);
+  let { c, k } = canvasFromImage(im);
+  const a = rad(S.bg.rot || 0);
+  if (a) {
+    const r = document.createElement('canvas'), cw = c.width, ch = c.height;
+    r.width = Math.round(Math.abs(cw * Math.cos(a)) + Math.abs(ch * Math.sin(a))); r.height = Math.round(Math.abs(cw * Math.sin(a)) + Math.abs(ch * Math.cos(a)));
+    const rx = r.getContext('2d'); rx.translate(r.width / 2, r.height / 2); rx.rotate(a); rx.drawImage(c, -cw / 2, -ch / 2); c = r;
+  }
   let pt = null;
   if (p) {
-    const ix = (p.x - S.bg.x) / S.bg.scale + im.naturalWidth / 2, iy = (p.y - S.bg.y) / S.bg.scale + im.naturalHeight / 2;
-    if (ix >= 0 && iy >= 0 && ix < im.naturalWidth && iy < im.naturalHeight) pt = { x: ix * k, y: iy * k };
+    const ix = (p.x - S.bg.x) / S.bg.scale * k + c.width / 2, iy = (p.y - S.bg.y) / S.bg.scale * k + c.height / 2;
+    if (ix >= 0 && iy >= 0 && ix < c.width && iy < c.height) pt = { x: ix, y: iy };
   }
   if (navigator.vibrate) navigator.vibrate(20);
   openCut(c, pt);
