@@ -681,7 +681,11 @@ async function setPhoto(file) {
   } catch (e) { toast('That picture could not be opened.'); }
 }
 $('#fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(f); };
-$('#bBlank').onclick = () => { S.bg.img = null; photoBlob = null; commit(); requestDraw(); };
+$('#bBlank').onclick = () => {
+  if (!S.bg.img) { toast('There is no photo to remove'); return; }
+  S.bg.img = null; photoBlob = null; S.moveBg = false; commit(); syncUI(); requestDraw();
+  toast('Photo removed. Your cut-outs and text stay. Undo brings it back.');
+};
 $('#bFill').onclick = () => { fitBg('fill'); commit(); syncFields(); requestDraw(); };
 const turnBg = d => { S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); };
 $('#bTurnL').onclick = () => turnBg(-90);
