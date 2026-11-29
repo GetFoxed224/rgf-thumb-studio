@@ -774,6 +774,56 @@ async function seedBuiltins() {
   for (const [n, t, b] of items.reverse()) await addLibItem(b, n, t);
   await DB.put('state', { id: 'seeded', at: Date.now() });
 }
+// Second set of built-in shapes (added 2026-11-30). Runs once, on top of the first set.
+async function seedShapes2() {
+  if (await DB.get('state', 'seeded2')) return;
+  try { await document.fonts.load('900 100px Anton'); } catch (e) {}
+  const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.lineJoin = 'round'; x.lineCap = 'round'; fn(x); return new Promise(r => c.toBlob(r, 'image/png')); };
+  const poly = (x, pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); };
+  const outlined = (x, fill, out = '#000', ow = 30, inner = '#fff', iw = 14) => { x.lineWidth = ow; x.strokeStyle = out; x.stroke(); if (inner) { x.lineWidth = iw; x.strokeStyle = inner; x.stroke(); } x.fillStyle = fill; x.fill(); };
+  const arrowPts = [[30, 115], [390, 115], [390, 40], [575, 150], [390, 260], [390, 185], [30, 185]];
+  const star = (x, cx, cy, n, r1, r2, rot = -Math.PI / 2) => { x.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? r2 : r1, a = rot + i * Math.PI / n; x[i ? 'lineTo' : 'moveTo'](cx + r * Math.cos(a), cy + r * Math.sin(a)); } x.closePath(); };
+  const word = (x, t, cx, cy, size, fill, out = '#000', ow = 16) => { x.font = `${size}px Anton, Impact, "Arial Black", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = ow; x.strokeStyle = out; x.strokeText(t, cx, cy); x.fillStyle = fill; x.fillText(t, cx, cy); };
+  const marker = (x, draw, col, w) => { draw(); x.lineWidth = w + 14; x.strokeStyle = '#000'; x.stroke(); draw(); x.lineWidth = w; x.strokeStyle = col; x.stroke(); };
+  const items = [
+    ['Arrow green', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); outlined(x, '#22c55e'); })],
+    ['Arrow yellow', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); outlined(x, '#ffd23f'); })],
+    ['Arrow white', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); outlined(x, '#ffffff', '#000', 22, null); })],
+    ['Arrow blue', ['arrow'], await mk(610, 300, x => { poly(x, arrowPts); outlined(x, '#2b8cff'); })],
+    ['Hand-drawn arrow', ['arrow', 'marker'], await mk(560, 360, x => {
+      marker(x, () => { x.beginPath(); x.moveTo(40, 300); x.bezierCurveTo(120, 220, 250, 260, 330, 170); x.bezierCurveTo(380, 110, 420, 90, 470, 70); }, '#e31b23', 26);
+      marker(x, () => { x.beginPath(); x.moveTo(380, 50); x.lineTo(485, 62); x.lineTo(440, 160); }, '#e31b23', 26);
+    })],
+    ['Double arrow', ['arrow', 'vs'], await mk(700, 300, x => { poly(x, [[25, 150], [170, 40], [170, 110], [530, 110], [530, 40], [675, 150], [530, 260], [530, 190], [170, 190], [170, 260]]); outlined(x, '#ff8a1f'); })],
+    ['Circle ring yellow', ['circle', 'highlight'], await mk(520, 520, x => { x.beginPath(); x.arc(260, 260, 220, 0, 7); x.lineWidth = 44; x.strokeStyle = '#000'; x.stroke(); x.lineWidth = 26; x.strokeStyle = '#ffd23f'; x.stroke(); })],
+    ['Hand-drawn circle', ['circle', 'highlight', 'marker'], await mk(560, 380, x => {
+      marker(x, () => { x.beginPath(); for (let i = 0; i <= 64; i++) { const a = -0.6 + i / 64 * Math.PI * 2.15, r = 1 + i / 64 * 0.08; x[i ? 'lineTo' : 'moveTo'](280 + 230 * r * Math.cos(a), 190 + 145 * r * Math.sin(a)); } }, '#e31b23', 18);
+    })],
+    ['Highlight box', ['box', 'highlight'], await mk(620, 380, x => { x.beginPath(); x.roundRect(30, 30, 560, 320, 28); x.lineWidth = 40; x.strokeStyle = '#fff'; x.stroke(); x.lineWidth = 22; x.strokeStyle = '#e31b23'; x.stroke(); })],
+    ['Glow ring', ['circle', 'highlight', 'glow'], await mk(560, 560, x => { x.shadowColor = '#ffd23f'; x.shadowBlur = 50; x.beginPath(); x.arc(280, 280, 200, 0, 7); x.lineWidth = 22; x.strokeStyle = '#fff3b0'; for (let i = 0; i < 3; i++) x.stroke(); })],
+    ['Underline swoosh', ['underline', 'marker'], await mk(700, 180, x => { marker(x, () => { x.beginPath(); x.moveTo(40, 120); x.quadraticCurveTo(350, 40, 660, 95); }, '#e31b23', 30); })],
+    ['Red X', ['mark', 'no', 'wrong'], await mk(400, 400, x => { marker(x, () => { x.beginPath(); x.moveTo(70, 70); x.lineTo(330, 330); x.moveTo(330, 70); x.lineTo(70, 330); }, '#e31b23', 60); })],
+    ['Green tick', ['mark', 'yes', 'right'], await mk(440, 380, x => { marker(x, () => { x.beginPath(); x.moveTo(60, 200); x.lineTo(170, 310); x.lineTo(380, 70); }, '#22c55e', 60); })],
+    ['Exclamation badge', ['badge', 'mark'], await mk(360, 360, x => { x.beginPath(); x.arc(180, 180, 160, 0, 7); outlined(x, '#e31b23', '#000', 24, '#fff', 12); word(x, '!', 180, 190, 250, '#fff', '#000', 14); })],
+    ['Question badge', ['badge', 'mark'], await mk(360, 360, x => { x.beginPath(); x.arc(180, 180, 160, 0, 7); outlined(x, '#2b8cff', '#000', 24, '#fff', 12); word(x, '?', 180, 190, 240, '#fff', '#000', 14); })],
+    ['Starburst', ['badge', 'burst', 'shape'], await mk(520, 520, x => { star(x, 260, 260, 16, 240, 175); outlined(x, '#ffd23f', '#000', 22, '#fff', 10); })],
+    ['NEW burst', ['badge', 'burst', 'new'], await mk(520, 520, x => { star(x, 260, 260, 16, 240, 175); outlined(x, '#e31b23', '#000', 22, '#fff', 10); x.save(); x.translate(260, 265); x.rotate(-0.2); word(x, 'NEW!', 0, 0, 150, '#fff', '#000', 18); x.restore(); })],
+    ['VS badge', ['badge', 'vs'], await mk(420, 420, x => { star(x, 210, 210, 10, 200, 150, -0.3); outlined(x, '#ff8a1f', '#000', 22, '#fff', 10); word(x, 'VS', 210, 220, 170, '#fff', '#000', 18); })],
+    ['Lightning bolt', ['shape', 'bolt', 'fast'], await mk(320, 520, x => { poly(x, [[200, 20], [40, 300], [150, 300], [100, 500], [290, 200], [175, 200], [250, 20]]); outlined(x, '#ffd23f'); })],
+    ['Star', ['shape', 'star', 'rating'], await mk(440, 420, x => { star(x, 220, 225, 5, 200, 85); outlined(x, '#ffd23f'); })],
+    ['Speech bubble', ['bubble', 'shape'], await mk(620, 460, x => { x.beginPath(); x.ellipse(310, 190, 270, 160, 0, 0.3, Math.PI * 2 + 0.1); x.lineTo(140, 430); x.closePath(); outlined(x, '#ffffff', '#000', 22, null); })],
+    ['Ribbon banner', ['banner', 'shape'], await mk(760, 260, x => {
+      poly(x, [[20, 70], [110, 70], [110, 210], [20, 210], [60, 140]]); outlined(x, '#a8141b', '#000', 16, null);
+      poly(x, [[740, 70], [650, 70], [650, 210], [740, 210], [700, 140]]); outlined(x, '#a8141b', '#000', 16, null);
+      x.beginPath(); x.rect(90, 40, 580, 150); outlined(x, '#e31b23', '#000', 18, '#fff', 8);
+    })],
+    ['Badge #1 gold', ['badge', 'number', 'rank'], await mk(360, 360, x => { star(x, 180, 180, 20, 170, 150); outlined(x, '#ffcc33', '#000', 20, '#fff6c2', 8); word(x, '1', 180, 192, 200, '#fff', '#000', 16); })],
+    ['Badge #2 silver', ['badge', 'number', 'rank'], await mk(360, 360, x => { star(x, 180, 180, 20, 170, 150); outlined(x, '#c9d1d9', '#000', 20, '#fff', 8); word(x, '2', 180, 192, 200, '#fff', '#000', 16); })],
+    ['Badge #3 bronze', ['badge', 'number', 'rank'], await mk(360, 360, x => { star(x, 180, 180, 20, 170, 150); outlined(x, '#cd7f32', '#000', 20, '#ffd9b3', 8); word(x, '3', 180, 192, 200, '#fff', '#000', 16); })],
+  ];
+  for (const [n, t, b] of items.reverse()) await addLibItem(b, n, ['shape', ...t]);
+  await DB.put('state', { id: 'seeded2', at: Date.now() });
+}
 
 /* ---------- Hold to cut out (Segment Anything, runs on this device) ---------- */
 const Cut = { src: null, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, inputs: null, emb: null, mode: 'add', token: 0, box: null, drag: null, hover: null };
@@ -1387,7 +1437,7 @@ const appReady = (async function init() {
   try {
     for (const f of await DB.all('fonts')) { try { await addFontFace(f.name, f.blob); } catch (e) {} }
     MYSTYLES = (await DB.all('styles')).sort((a, b) => a.added - b.added);
-    await seedBuiltins();
+    await seedBuiltins(); await seedShapes2();
     await loadLibrary();
     const st = await DB.get('state', 'current');
     if (st) {

@@ -11,3 +11,4 @@ android/local.properties
 android/keystore.properties
 android/*.jks
 dist/
+private-logos/
