@@ -27,8 +27,13 @@ Save tab > "Back up library" makes one file. On the other device: Save tab > "Lo
 - Android: drag with one finger. Pinch = size and turn together. Double-tap text to edit it.
 - Both: hold on an object in the photo for half a second to cut it out (sticker style).
   In the cut-out window: + Add / - Remove = tap parts in or out. Box = drag around the whole object (most reliable).
-  Bigger / Smaller = switch between the model's guesses (part vs whole thing). Paint / Erase = fix edges by hand.
+  Bigger / Smaller = switch between the model's guesses (part vs whole thing).
+  Paint / Erase = colour-edge brush: start the stroke on the colour you want (or want gone); it stops at edges.
+  "Plain brush" paints exactly. Tighten edge trims the background rim. Stray specks and tiny holes are cleaned up automatically.
   Undo steps back. Save it with a name and tags.
+
+## Crop
+Select a picture on the thumbnail, then Library tab > Crop: cut left/right/top/bottom.
 
 ## Cut-out tool
 Uses the SlimSAM "Segment Anything" model (Apache-2.0) through transformers.js. It runs on your device.

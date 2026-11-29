@@ -168,6 +168,11 @@
         <label class="row"><span>Edge colour</span><input type="color" data-k="outlineC"></label>
         <label class="row"><span>Shadow</span><input type="range" min="0" max="60" data-k="shadow"><output></output></label>
         <div class="btnRow"><button class="btn" id="bFlip">Flip</button></div>
+        <div class="sub">Crop <button class="linkBtn" id="bCropReset">reset crop</button></div>
+        <label class="row"><span>Cut left</span><input type="range" min="0" max="90" data-k="cropL"><output></output></label>
+        <label class="row"><span>Cut right</span><input type="range" min="0" max="90" data-k="cropR"><output></output></label>
+        <label class="row"><span>Cut top</span><input type="range" min="0" max="90" data-k="cropT"><output></output></label>
+        <label class="row"><span>Cut bottom</span><input type="range" min="0" max="90" data-k="cropB"><output></output></label>
       </div>
     </div>
 
@@ -226,7 +231,12 @@
       <button class="btn" id="cutUndo">↶ Undo</button>
       <button class="btn" id="cutReset">Start over</button>
     </div>
-    <label class="cutTools brushRow" id="cutBrushRow" hidden><span>Brush size</span><input type="range" id="cutBrush" min="0.5" max="12" step="0.5" value="3"></label>
+    <div class="cutTools brushRow" id="cutBrushRow" hidden>
+      <span>Brush size</span><input type="range" id="cutBrush" min="0.5" max="12" step="0.5" value="3">
+      <span title="How different a colour can be from where you started the stroke and still be picked up">Colour range</span><input type="range" id="cutTol" min="10" max="140" step="5" value="50">
+      <label class="exactChk" title="Off: the brush stops at colour edges. On: paints exactly where you drag."><input type="checkbox" id="cutExact"> Plain brush</label>
+    </div>
+    <label class="cutTools brushRow"><span title="Trims the thin rim of background around the object">Tighten edge</span><input type="range" id="cutTight" min="0" max="6" step="0.5" value="1"></label>
     <div class="cutTools">
       <input type="text" id="cutName" placeholder="Name (e.g. Odin 3 Portal white)">
       <input type="text" id="cutTags" placeholder="Tags, comma separated (e.g. ayn, handheld)">

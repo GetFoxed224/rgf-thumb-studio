@@ -234,7 +234,10 @@ function silhouetteOf(id, im, color) {
 function drawImg(c, L) {
   const im = IMG.get(L.img);
   const iw = im ? im.naturalWidth : 200, ih = im ? im.naturalHeight : 200;
-  const w = iw * L.scale, h = ih * L.scale, ol = L.outline || 0;
+  // Crop: the part of the picture that is kept (left/right/top/bottom are % cut off each side).
+  const cl = (L.cropL || 0) / 100, cr = (L.cropR || 0) / 100, ct = (L.cropT || 0) / 100, cb = (L.cropB || 0) / 100;
+  const sx = iw * cl, sy = ih * ct, sw = Math.max(1, iw * (1 - cl - cr)), sh2 = Math.max(1, ih * (1 - ct - cb));
+  const w = sw * L.scale, h = sh2 * L.scale, ol = L.outline || 0;
   L._w = w + 2 * ol; L._h = h + 2 * ol;
   c.save(); c.translate(L.x, L.y); c.rotate(rad(L.rot || 0)); c.globalAlpha = L.opacity ?? 1;
   if (L.flip) c.scale(-1, 1);
@@ -243,9 +246,10 @@ function drawImg(c, L) {
   const doSh = () => { if (sh) { setShadow(c, '#000000', 0.75, L.shadow, 0, L.shadow * 0.35); sh = false; } else noShadow(c); };
   if (ol > 0) {
     const sil = silhouetteOf(L.img, im, L.outlineC || '#ffffff'), n = 24;
-    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; doSh(); c.drawImage(sil, -w / 2 + Math.cos(a) * ol, -h / 2 + Math.sin(a) * ol, w, h); }
+    const ks = sil.width / iw;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; doSh(); c.drawImage(sil, sx * ks, sy * ks, sw * ks, sh2 * ks, -w / 2 + Math.cos(a) * ol, -h / 2 + Math.sin(a) * ol, w, h); }
   }
-  doSh(); c.drawImage(im, -w / 2, -h / 2, w, h);
+  doSh(); c.drawImage(im, sx, sy, sw, sh2, -w / 2, -h / 2, w, h);
   c.restore();
 }
 
@@ -480,7 +484,7 @@ const readVal = el => el.type === 'checkbox' ? el.checked : (el.type === 'range'
 function fieldOwner(el) { return el.closest('.needText') ? 'text' : el.closest('.needImage') ? 'image' : null; }
 function syncFields() {
   const L = selLayer();
-  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k]); });
+  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : undefined)); });
   $$('[data-bg]').forEach(el => setVal(el, S.bg[el.dataset.bg]));
 }
 function syncUI() {
@@ -502,6 +506,7 @@ function select(id) { S.sel = id; syncUI(); requestDraw(); }
 $$('[data-k]').forEach(el => {
   el.addEventListener('input', () => {
     const L = selLayer(); if (!L || fieldOwner(el) !== L.type) return;
+    if (el.dataset.k.startsWith('crop')) { setCrop(L, el.dataset.k, readVal(el)); el.value = L[el.dataset.k]; out(el); requestDraw(); return; }
     L[el.dataset.k] = readVal(el); out(el); requestDraw();
     if (el.dataset.k === 'text') { updateFontSamples(); presetsSoon(); }
   });
@@ -518,7 +523,26 @@ $$('[data-bg]').forEach(el => {
 $$('[data-tg]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L[b.dataset.tg] = !L[b.dataset.tg]; commit(); syncUI(); requestDraw(); });
 $$('[data-al]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L.align = b.dataset.al; commit(); syncUI(); requestDraw(); });
 $('#bRot0').onclick = e => { e.preventDefault(); const L = selLayer(); if (L) { L.rot = 0; commit(); syncFields(); requestDraw(); } };
-$('#bFlip').onclick = () => { const L = selLayer(); if (L && L.type === 'image') { L.flip = !L.flip; commit(); requestDraw(); } };
+// Crop one side, keeping the rest of the picture where it is on the thumbnail.
+function cropCenter(L) {
+  const im = IMG.get(L.img); if (!im) return { x: 0, y: 0 };
+  const iw = im.naturalWidth * L.scale, ih = im.naturalHeight * L.scale;
+  let x = ((L.cropL || 0) - (L.cropR || 0)) / 200 * iw; const y = ((L.cropT || 0) - (L.cropB || 0)) / 200 * ih;
+  if (L.flip) x = -x;
+  const a = rad(L.rot || 0); return { x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) };
+}
+function setCrop(L, k, v) {
+  const other = { cropL: 'cropR', cropR: 'cropL', cropT: 'cropB', cropB: 'cropT' }[k];
+  v = Math.max(0, Math.min(v, 90 - (L[other] || 0)));
+  const before = cropCenter(L); L[k] = v; const after = cropCenter(L);
+  L.x += after.x - before.x; L.y += after.y - before.y;
+}
+$('#bCropReset').onclick = () => {
+  const L = selLayer(); if (!L || L.type !== 'image') return;
+  for (const k of ['cropL', 'cropR', 'cropT', 'cropB']) setCrop(L, k, 0);
+  commit(); syncFields(); requestDraw();
+};
+$('#bFlip').onclick =() => { const L = selLayer(); if (L && L.type === 'image') { L.flip = !L.flip; commit(); requestDraw(); } };
 
 function addText() {
   const n = S.layers.filter(l => l.type === 'text').length;
@@ -760,6 +784,7 @@ async function samEncode(tok) {
   } finally { URL.revokeObjectURL(url); }
 }
 // Runs the model for a set of taps. Returns its 3 guesses (small part, middle, whole thing) with score, area and bounds.
+let samRunId = 0;
 async function samRun(pts) {
   const { T, model, processor } = await getSam();
   const [rh, rw] = Cut.inputs.reshaped_input_sizes[0];
@@ -776,6 +801,7 @@ async function samRun(pts) {
     for (let i = 0; i < size; i++) if (data[i]) { a++; const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     res.push({ data, w, h, s: out.iou_scores.data[k], a, b: [x0, y0, x1, y1] });
   }
+  res.id = ++samRunId;
   return res;
 }
 const boxIou = (a, b) => {
@@ -783,22 +809,36 @@ const boxIou = (a, b) => {
   const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1])), I = ix * iy;
   return I / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - I);
 };
+// How well a guess fits a box: its outline should match the box, and almost none of it should spill outside
+// (a guess that spills out is the table/background, even if it fills the box).
+function boxFit(m, rect) {
+  if (!m.a) return 0;
+  if (m.inside == null) {
+    const [x0, y0, x1, y1] = rect.map(Math.round); let n = 0;
+    for (let y = Math.max(0, y0); y <= Math.min(m.h - 1, y1); y++) { const row = y * m.w; for (let x = Math.max(0, x0); x <= Math.min(m.w - 1, x1); x++) if (m.data[row + x]) n++; }
+    m.inside = n / m.a;
+  }
+  const fill = m.a / ((rect[2] - rect[0]) * (rect[3] - rect[1]));
+  return boxIou(m.b, rect) * m.inside * m.inside * (fill > 0.95 ? 0.3 : 1);
+}
 // Which guess to show. The model's most "confident" guess is often a small part (a screen, a button),
-// so prefer the biggest guess that is nearly as confident. With a box, pick the guess that fills the box best.
+// so prefer the biggest guess that is nearly as confident. With a box, pick the guess that fits the box best.
 function autoPick(c, rect) {
   let best = -1;
-  if (rect) { let bv = -1; c.forEach((m, i) => { const v = boxIou(m.b, rect) * m.s; if (v > bv) { bv = v; best = i; } }); return best; }
+  if (rect) { let bv = -1; c.forEach((m, i) => { const v = boxFit(m, rect) * m.s; if (v > bv) { bv = v; best = i; } }); return best; }
   const top = Math.max(...c.map(m => m.s));
   c.forEach((m, i) => { if (m.a && m.s >= top - 0.1 && (best < 0 || m.a > c[best].a)) best = i; });
   return best < 0 ? 0 : best;
 }
-// A box has no direct input in this model, so try taps at 5 spots inside it and keep the one whose guess fills the box best.
+// This model has no box input, so try taps on a 3x3 grid inside the box and keep the tap whose guess fits it best.
 async function boxSearch(rect) {
-  const [x0, y0, x1, y1] = rect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0;
+  const [x0, y0, x1, y1] = rect, w = x1 - x0, h = y1 - y0;
   let best = null;
-  for (const [x, y] of [[cx, cy], [cx - w * .25, cy - h * .25], [cx + w * .25, cy - h * .25], [cx - w * .25, cy + h * .25], [cx + w * .25, cy + h * .25]]) {
-    const pt = { x, y, l: 1 };
-    for (const m of await samRun([pt])) { const v = boxIou(m.b, rect) * m.s; if (!best || v > best.v) best = { v, pt }; }
+  const spots = [[.5, .5], [.35, .35], [.65, .35], [.35, .65], [.65, .65], [.5, .3], [.5, .7], [.3, .5], [.7, .5]];
+  for (const [fx, fy] of spots) {
+    const pt = { x: x0 + w * fx, y: y0 + h * fy, l: 1 };
+    for (const m of await samRun([pt])) { const v = boxFit(m, rect) * m.s; if (!best || v > best.v) best = { v, pt }; }
+    if (best.v > 0.7) break; // good enough: stop early (much faster on phones)
   }
   return best.pt;
 }
@@ -809,20 +849,99 @@ function paintSeg(x, s, a, b) {
   else { x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
   x.restore();
 }
-function paintStroke(x, s) { paintSeg(x, s, s.pts[0]); for (let i = 1; i < s.pts.length; i++) paintSeg(x, s, s.pts[i - 1], s.pts[i]); }
+// Colour-edge brush: inside the brush circle, only pixels connected to the centre and close in colour to where the
+// stroke started are painted. Going over the edge onto a different colour does nothing, so edges stay clean.
+function srcPixels() {
+  if (!Cut.srcData) Cut.srcData = Cut.src.getContext('2d').getImageData(0, 0, Cut.src.width, Cut.src.height).data;
+  return Cut.srcData;
+}
+function refColor(p) {
+  const d = srcPixels(), w = Cut.src.width, h = Cut.src.height; let r = 0, g = 0, b = 0, n = 0;
+  for (let y = Math.round(p.y) - 1; y <= Math.round(p.y) + 1; y++) for (let x = Math.round(p.x) - 1; x <= Math.round(p.x) + 1; x++) {
+    if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = (y * w + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+  }
+  return [r / n, g / n, b / n];
+}
+function smartDab(md, s, cx, cy) {
+  const d = srcPixels(), w = Cut.src.width, h = Cut.src.height, r = Math.max(1, Math.round(s.r));
+  const [R, G, B] = s.ref, tol2 = s.tol * s.tol;
+  const near = i => { const dr = d[i] - R, dg = d[i + 1] - G, db = d[i + 2] - B; return dr * dr + dg * dg + db * db <= tol2; };
+  const x0 = Math.round(cx), y0 = Math.round(cy);
+  if (x0 < 0 || y0 < 0 || x0 >= w || y0 >= h || !near((y0 * w + x0) * 4)) return;
+  const side = 2 * r + 1, seen = new Uint8Array(side * side), st = [x0, y0]; seen[r * side + r] = 1;
+  while (st.length) {
+    const y = st.pop(), x = st.pop(), i = (y * w + x) * 4;
+    md[i + 3] = s.add ? 255 : 0;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const lx = nx - x0 + r, ly = ny - y0 + r;
+      if (lx < 0 || ly < 0 || lx >= side || ly >= side || seen[ly * side + lx]) continue;
+      seen[ly * side + lx] = 1;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || (nx - x0) ** 2 + (ny - y0) ** 2 > r * r || !near((ny * w + nx) * 4)) continue;
+      st.push(nx, ny);
+    }
+  }
+}
+function smartSeg(md, s, a, b) {
+  const len = b ? Math.hypot(b.x - a.x, b.y - a.y) : 0, step = Math.max(1, s.r / 3), n = Math.max(1, Math.ceil(len / step));
+  for (let k = b ? 1 : 0; k <= (b ? n : 0); k++) { const f = b ? k / n : 0; smartDab(md, s, a.x + ((b ? b.x : a.x) - a.x) * f, a.y + ((b ? b.y : a.y) - a.y) * f); }
+}
+function paintStroke(x, s) {
+  if (s.smart) {
+    const id = x.getImageData(0, 0, x.canvas.width, x.canvas.height);
+    smartSeg(id.data, s, s.pts[0]); for (let i = 1; i < s.pts.length; i++) smartSeg(id.data, s, s.pts[i - 1], s.pts[i]);
+    x.putImageData(id, 0, 0); return;
+  } paintSeg(x, s, s.pts[0]); for (let i = 1; i < s.pts.length; i++) paintSeg(x, s, s.pts[i - 1], s.pts[i]); }
 function maskBounds(c) {
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width;
   let x0 = w, y0 = c.height, x1 = -1, y1 = -1;
   for (let i = 3, p = 0; i < d.length; i += 4, p++) if (d[i] > 127) { const x = p % w, y = (p / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   return x1 >= 0 ? { x0, y0, x1, y1 } : null;
 }
-// The final shape = the chosen guess (kept inside the box, if there is one) + paint strokes - erase strokes.
-function rebuildMask() {
-  const w = Cut.src.width, h = Cut.src.height;
-  const c = Cut.maskCv || document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d');
+// Clean-up of the model's shape: drop stray specks (bits of skin, background) and fill tiny holes.
+function cleanMask(x, w, h) {
+  const id = x.getImageData(0, 0, w, h), d = id.data, n = w * h, m = new Uint8Array(n);
+  let total = 0; for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 127) { m[i] = 1; total++; }
+  if (!total) return;
+  const lab = new Int32Array(n), q = new Int32Array(n);
+  const comps = v => {
+    lab.fill(0); const out = [];
+    for (let s0 = 0; s0 < n; s0++) {
+      if (m[s0] !== v || lab[s0]) continue;
+      const idn = out.length + 1; let h0 = 0, t = 0, edge = false; q[t++] = s0; lab[s0] = idn;
+      while (h0 < t) {
+        const p = q[h0++], px = p % w, py = (p / w) | 0;
+        if (px === 0 || py === 0 || px === w - 1 || py === h - 1) edge = true;
+        if (px > 0 && m[p - 1] === v && !lab[p - 1]) { lab[p - 1] = idn; q[t++] = p - 1; }
+        if (px < w - 1 && m[p + 1] === v && !lab[p + 1]) { lab[p + 1] = idn; q[t++] = p + 1; }
+        if (py > 0 && m[p - w] === v && !lab[p - w]) { lab[p - w] = idn; q[t++] = p - w; }
+        if (py < h - 1 && m[p + w] === v && !lab[p + w]) { lab[p + w] = idn; q[t++] = p + w; }
+      }
+      out.push({ cnt: t, edge });
+    }
+    return out;
+  };
+  const isl = comps(1), big = Math.max(...isl.map(c => c.cnt));
+  for (let i = 0; i < n; i++) if (m[i] && isl[lab[i] - 1].cnt < big * 0.04) { m[i] = 0; d[i * 4 + 3] = 0; }
+  const holes = comps(0);
+  for (let i = 0; i < n; i++) if (!m[i]) { const c = holes[lab[i] - 1]; if (!c.edge && c.cnt < total * 0.006) d[i * 4 + 3] = 255; }
+  x.putImageData(id, 0, 0);
+}
+// Shrink the edge by t pixels, to drop the thin rim of background colour around the object.
+function tightenMask(c, t) {
+  if (t <= 0) return;
+  const cp = document.createElement('canvas'); cp.width = c.width; cp.height = c.height; cp.getContext('2d').drawImage(c, 0, 0);
+  const x = c.getContext('2d'), k = t * 0.7071;
+  x.save(); x.globalCompositeOperation = 'destination-in';
+  for (const [dx, dy] of [[t, 0], [-t, 0], [0, t], [0, -t], [k, k], [-k, k], [k, -k], [-k, -k]]) x.drawImage(cp, dx, dy);
+  x.restore();
+}
+const cutTight = () => +$('#cutTight').value * Math.max(1, Cut.src.width / 1000);
+function samShape(w, h) {
+  const key = Cut.cands ? [Cut.cands.id, Cut.pick, Cut.rect && Cut.rect.join()].join('|') : '';
+  if (Cut.samKey === key && Cut.samCv) return Cut.samCv;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   if (Cut.cands && Cut.pick != null) {
-    const m = Cut.cands[Cut.pick], t = document.createElement('canvas'); t.width = m.w; t.height = m.h;
+    const x = c.getContext('2d'), m = Cut.cands[Cut.pick], t = document.createElement('canvas'); t.width = m.w; t.height = m.h;
     const tx = t.getContext('2d'), id = tx.createImageData(m.w, m.h);
     for (let i = 0; i < m.data.length; i++) if (m.data[i]) id.data[i * 4 + 3] = 255;
     tx.putImageData(id, 0, 0); x.drawImage(t, 0, 0, w, h);
@@ -830,8 +949,17 @@ function rebuildMask() {
       const [x0, y0, x1, y1] = Cut.rect, mx = (x1 - x0) * .03, my = (y1 - y0) * .03;
       x.save(); x.globalCompositeOperation = 'destination-in'; x.fillRect(x0 - mx, y0 - my, x1 - x0 + 2 * mx, y1 - y0 + 2 * my); x.restore();
     }
+    cleanMask(x, w, h);
   }
-  for (const s of Cut.strokes) paintStroke(x, s);
+  Cut.samCv = c; Cut.samKey = key; return c;
+}
+// The final shape = the model's cleaned shape, tightened, then the brush strokes in order.
+function rebuildMask() {
+  const w = Cut.src.width, h = Cut.src.height;
+  const c = Cut.maskCv || document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.drawImage(samShape(w, h), 0, 0);
+  tightenMask(c, cutTight());
+  for (const st of Cut.strokes) paintStroke(x, st);
   Cut.maskCv = c; Cut.box = maskBounds(c);
 }
 function objectCanvas() {
@@ -868,8 +996,8 @@ const CUT_HINT = {
   add: 'Tap the object. Tap more spots to add missing parts.',
   sub: 'Tap parts you do not want.',
   box: 'Drag a box around the whole object.',
-  paint: 'Paint over parts that are missing.',
-  erase: 'Paint over parts to remove.'
+  paint: 'Start on the part you want and brush over it. It only takes that colour, so it stops at the edge.',
+  erase: 'Start on the background you want gone and brush. It only takes that colour, so the object stays.'
 };
 // Model runs one at a time; if taps pile up, only the newest is worked out.
 let decodeQ = Promise.resolve(), decodeGen = 0;
@@ -884,7 +1012,8 @@ async function runDecode(tok) {
     if (!prompts.some(p => p.l === 1)) { Cut.cands = null; Cut.pick = null; rebuildMask(); drawCut(); cutStatus('First tap the object with "+ Add" or draw a box.'); return; }
     const c = await samRun(prompts); if (tok !== Cut.token) return;
     Cut.cands = c; Cut.pick = autoPick(c, Cut.rect); rebuildMask(); drawCut();
-    cutStatus(Cut.box ? 'Happy? Save it. Not right? Try Bigger/Smaller, a box, or paint the edges.' : 'Nothing found there. Tap the middle of the object or draw a box.');
+    const weak = Cut.rect && !Cut.pts.length && boxFit(c[Cut.pick], Cut.rect) < 0.5;
+    cutStatus(!Cut.box ? 'Nothing found there. Tap the middle of the object or draw a box.' : weak ? 'Not sure what is in that box. Tap the object with + Add, try Bigger/Smaller, or fix it with Paint/Erase.' : 'Happy? Save it. Not right? Try Bigger/Smaller, + Add / − Remove taps, or Paint/Erase.');
   } catch (e) { console.error(e); cutStatus('Cut-out failed: ' + (e.message || e)); }
 }
 function cutSize(dir) {
@@ -904,7 +1033,7 @@ function cutUndo() {
 const brushR = () => Cut.src.width * (+$('#cutBrush').value) / 200;
 async function openCut(srcCanvas, firstPt) {
   const tok = ++Cut.token;
-  Object.assign(Cut, { src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
+  Object.assign(Cut, { srcData: null, samCv: null, samKey: null, src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
   setCutMode('add');
   const cc = $('#cutCv'); cc.width = srcCanvas.width; cc.height = srcCanvas.height;
   $('#cutName').value = ''; $('#cutTags').value = ''; $('#cutModal').hidden = false;
@@ -933,6 +1062,7 @@ $('#cutBigger').onclick = () => cutSize(1);
 $('#cutUndo').onclick = cutUndo;
 $('#cutReset').onclick = () => { Object.assign(Cut, { pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [] }); rebuildMask(); setCutMode('add'); cutStatus('Tap the object you want, or pick "Box" and drag around it.'); };
 $('#cutCancel').onclick = closeCut;
+$('#cutTight').addEventListener('input', () => { if (Cut.src) { rebuildMask(); drawCutSoon(); } });
 {
   const cc = $('#cutCv');
   const at = e => { const r = cc.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cc.width, y: (e.clientY - r.top) / r.height * cc.height }; };
@@ -945,7 +1075,11 @@ $('#cutCancel').onclick = closeCut;
     const s = { add: Cut.mode === 'paint', r: brushR(), pts: [p] };
     Cut.drag = { t: 'brush', s };
     if (!Cut.maskCv) rebuildMask();
-    paintSeg(Cut.maskCv.getContext('2d'), s, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 };
+    if (!$('#cutExact').checked) {
+      s.smart = true; s.ref = refColor(p); s.tol = +$('#cutTol').value;
+      const mx = Cut.maskCv.getContext('2d'); Cut.live = mx.getImageData(0, 0, Cut.maskCv.width, Cut.maskCv.height);
+      smartSeg(Cut.live.data, s, p); mx.putImageData(Cut.live, 0, 0);
+    } else paintSeg(Cut.maskCv.getContext('2d'), s, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 };
     drawCutSoon();
   });
   cc.addEventListener('pointermove', e => {
@@ -953,7 +1087,8 @@ $('#cutCancel').onclick = closeCut;
     const p = at(e); Cut.hover = e.pointerType === 'mouse' ? p : null;
     const d = Cut.drag;
     if (d && d.t === 'box') d.b = p;
-    else if (d && d.t === 'brush') { const s = d.s, last = s.pts[s.pts.length - 1]; s.pts.push(p); paintSeg(Cut.maskCv.getContext('2d'), s, last, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 }; }
+    else if (d && d.t === 'brush') { const s = d.s, last = s.pts[s.pts.length - 1]; s.pts.push(p);
+      if (s.smart) { smartSeg(Cut.live.data, s, last, p); Cut.maskCv.getContext('2d').putImageData(Cut.live, 0, 0); } else paintSeg(Cut.maskCv.getContext('2d'), s, last, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 }; }
     if (d || Cut.hover) drawCutSoon();
   });
   const end = e => {

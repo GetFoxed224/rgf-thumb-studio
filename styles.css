@@ -119,7 +119,10 @@ summary{cursor:pointer;font-weight:700;padding:6px 0}
 .cutModes .btn{flex:1 1 0;min-width:0;padding:8px 6px;white-space:nowrap;font-size:13.5px}
 .brushRow{align-items:center;color:var(--dim);font-size:13px}
 .brushRow[hidden]{display:none}
-.cutTools.brushRow input{flex:1;min-width:0;padding:0;border:0;background:none}
+.cutTools.brushRow input[type=range]{flex:1;min-width:0;padding:0;border:0;background:none}
+.brushRow span{white-space:nowrap}
+.exactChk{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.cutTools .exactChk input{width:20px;height:20px;min-width:0;padding:0;flex:none;accent-color:var(--accent)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#000e;border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:30;transition:transform .25s;max-width:90vw;text-align:center}
 .toast.on{transform:translateX(-50%) translateY(0)}
 
