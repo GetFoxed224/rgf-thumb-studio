@@ -747,6 +747,7 @@ async function seedBuiltins() {
 /* ---------- Hold to cut out (Segment Anything, runs on this device) ---------- */
 const Cut = { src: null, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, inputs: null, emb: null, mode: 'add', token: 0, box: null, drag: null, hover: null };
 let samP = null, samForceWasm = false;
+const LOWMEM = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
 const SAM_ID = 'Xenova/slimsam-77-uniform';
 function cutStatus(t) { $('#cutStatus').textContent = t; }
@@ -754,9 +755,10 @@ function getSam() {
   if (!samP) {
     samP = (async () => {
       const T = await import(TRANSFORMERS);
+      if (LOWMEM) try { T.env.backends.onnx.wasm.numThreads = 1; } catch (e) {}
       const progress_callback = p => { if (p.status === 'progress' && p.progress != null) cutStatus(`First-time download of the cut-out tool… ${Math.round(p.progress)}%`); };
       let model = null, device = 'wasm';
-      if (navigator.gpu && !samForceWasm) {
+      if (navigator.gpu && !samForceWasm && !LOWMEM) {
         try { model = await T.SamModel.from_pretrained(SAM_ID, { device: 'webgpu', dtype: 'fp32', progress_callback }); device = 'webgpu'; }
         catch (e) { console.warn('WebGPU cut-out failed, using CPU', e); model = null; }
       }
@@ -976,6 +978,7 @@ function objectCanvas() {
 }
 function drawCut() {
   const c = $('#cutCv'), x = c.getContext('2d');
+  if (!Cut.src) return;
   x.clearRect(0, 0, c.width, c.height); x.drawImage(Cut.src, 0, 0);
   if (Cut.maskCv && Cut.box) {
     x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, 0, c.width, c.height);
@@ -1053,7 +1056,12 @@ async function openCut(srcCanvas, firstPt) {
     if (tok === Cut.token) cutStatus('Could not load the cut-out tool (needs internet the first time): ' + (e.message || e));
   }
 }
-function closeCut() { Cut.token++; $('#cutModal').hidden = true; }
+function closeCut() {
+  Cut.token++; $('#cutModal').hidden = true;
+  // Hand the memory back straight away (iPhone Safari is strict about canvas memory).
+  for (const c of [Cut.src, Cut.maskCv, Cut.samCv]) if (c && c !== $('#cutCv')) { c.width = 0; c.height = 0; }
+  Object.assign(Cut, { src: null, srcData: null, live: null, maskCv: null, samCv: null, samKey: null, cands: null, inputs: null, emb: null });
+}
 function setCutMode(m) {
   Cut.mode = m;
   document.querySelectorAll('#cutModes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
@@ -1125,7 +1133,7 @@ async function saveCut(place) {
 }
 $('#cutSave').onclick = () => saveCut(false);
 $('#cutPlace').onclick = () => saveCut(true);
-function canvasFromImage(im, max = 1600) {
+function canvasFromImage(im, max = LOWMEM ? 1024 : 1600) {
   const k = Math.min(1, max / Math.max(im.naturalWidth || im.width, im.naturalHeight || im.height));
   const c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || im.width) * k); c.height = Math.round((im.naturalHeight || im.height) * k);
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { c, k };
