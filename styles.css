@@ -149,3 +149,16 @@ summary{cursor:pointer;font-weight:700;padding:6px 0}
   .stage{position:static}
   .tabs{top:0}
 }
+/* Phones held sideways and handhelds (wide, short screens): picture left, tools right */
+@media (orientation:landscape) and (max-height:620px) and (min-width:560px){
+  html,body{height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  .top{padding-top:4px;padding-bottom:4px;flex:none}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) min(360px,44vw);flex:1;min-height:0;height:auto}
+  .stage{position:static;overflow:auto;padding:6px;gap:6px}
+  .canvasWrap,.under{max-width:calc((100vh - 96px) * 16 / 9)}
+  .panel{border-left:1px solid var(--line);min-height:0;overflow:hidden}
+  .tabs{position:static;flex:none}
+  .tabs button{padding:8px 6px;font-size:12.5px}
+  .tab{padding:10px 10px 40px;min-height:0}
+}

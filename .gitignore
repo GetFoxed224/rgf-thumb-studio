@@ -4,3 +4,10 @@ node_modules/
 Thumbs.db
 icon.ico
 _test*
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+dist/

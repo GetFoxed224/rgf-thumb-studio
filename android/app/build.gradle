@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+// The web app (one folder up) is copied into the APK, so the app works offline.
+def webDir = layout.buildDirectory.dir("generated/web").get().asFile
+tasks.register('syncWeb', Sync) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'icon-*.png', 'icon.svg'
+    }
+    into "$webDir/www"
+}
+preBuild.dependsOn syncWeb
+
+def ks = rootProject.file('keystore.properties')
+def ksp = new Properties(); if (ks.exists()) ks.withInputStream { ksp.load(it) }
+
+android {
+    namespace 'com.retrogodfox.thumbstudio'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.retrogodfox.thumbstudio'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+    }
+    signingConfigs {
+        release {
+            if (ks.exists()) {
+                storeFile rootProject.file(ksp['storeFile']); storePassword ksp['storePassword']
+                keyAlias ksp['keyAlias']; keyPassword ksp['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug }
+    }
+    sourceSets { main { assets.srcDirs += webDir } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
+}

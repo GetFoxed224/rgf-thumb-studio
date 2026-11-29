@@ -43,3 +43,13 @@ The first use downloads about 15-40 MB from Hugging Face. After that it is cache
 - index.html, styles.css, app.js: the app
 - sw.js, manifest.webmanifest, icon*: install/offline support
 - tools/serve.js: local test server. tools/make-icons.js: rebuilds the PNG icons
+
+## Android app
+
+`android/` builds an installable APK of the same app (the web files are packed inside, so it works offline).
+
+- Pictures you export go to **Pictures/RGF Thumb Studio** (shows in the Gallery); backups go to **Download/RGF Thumb Studio**.
+- **Share** opens Android's share menu. Sharing a picture *to* RGF Thumb Studio from the Gallery opens it as the photo.
+- The cut-out tool's heavy step runs natively (ONNX Runtime, 64-bit, all CPU cores), because many handhelds have an old 32-bit web engine that runs out of memory.
+- Build: `cd android` then `gradle assembleRelease` (Gradle 9.4+, Android Studio's Java). Output: `android/app/build/outputs/apk/release/`.
+- Signing key: `android/rgf-release.jks` + `android/keystore.properties` (not in git). **Back these up.** Updates to an installed app must be signed with the same key.

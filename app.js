@@ -253,6 +253,35 @@ function drawImg(c, L) {
   c.restore();
 }
 
+// Some browsers (iPhone Safari) ignore canvas filters, so there the photo's Pop settings are done by hand.
+const CANVAS_FILTER = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.filter = 'brightness(0)'; x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); return x.getImageData(0, 0, 1, 1).data[0] < 50; } catch (e) { return false; } })();
+let adjCache = null;
+function adjustedBg(im, b, dw, dh) {
+  const scl = Math.min(1, 4096 / Math.max(dw, dh), im.naturalWidth / dw), cw = Math.max(1, Math.round(dw * scl)), ch = Math.max(1, Math.round(dh * scl));
+  const key = [b.img, cw, ch, b.bright, b.contrast, b.sat, b.blur].join('|');
+  if (adjCache && adjCache.key === key) return adjCache.c;
+  const c = adjCache && adjCache.c || document.createElement('canvas'); c.width = cw; c.height = ch;
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, cw, ch);
+  if (b.bright != 100 || b.contrast != 100 || b.sat != 100) {
+    const id = x.getImageData(0, 0, cw, ch), d = id.data, B = b.bright / 100, C = b.contrast / 100, S2 = b.sat / 100;
+    const m = [0.213 + 0.787 * S2, 0.715 - 0.715 * S2, 0.072 - 0.072 * S2, 0.213 - 0.213 * S2, 0.715 + 0.285 * S2, 0.072 - 0.072 * S2, 0.213 - 0.213 * S2, 0.715 - 0.715 * S2, 0.072 + 0.928 * S2];
+    const lut = new Float32Array(256); for (let v = 0; v < 256; v++) lut[v] = ((v * B) - 127.5) * C + 127.5;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = lut[d[i]], g = lut[d[i + 1]], bl = lut[d[i + 2]];
+      d[i] = m[0] * r + m[1] * g + m[2] * bl; d[i + 1] = m[3] * r + m[4] * g + m[5] * bl; d[i + 2] = m[6] * r + m[7] * g + m[8] * bl;
+    }
+    x.putImageData(id, 0, 0);
+  }
+  if (b.blur > 0) {
+    // blur = shrink then grow back smoothly (twice), sized to match the blur amount
+    const px = b.blur * (cw / (im.naturalWidth * b.scale)), f = Math.max(1.5, px / 1.2);
+    const t = document.createElement('canvas'); t.width = Math.max(1, Math.round(cw / f)); t.height = Math.max(1, Math.round(ch / f));
+    const tx = t.getContext('2d'); tx.imageSmoothingQuality = 'high';
+    for (let n = 0; n < 2; n++) { tx.drawImage(c, 0, 0, t.width, t.height); x.clearRect(0, 0, cw, ch); x.drawImage(t, 0, 0, cw, ch); }
+    t.width = 0;
+  }
+  adjCache = { key, c }; return c;
+}
 function render(c, k, overlay) {
   RS = k;
   c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.filter = 'none'; noShadow(c); c.letterSpacing = '0px';
@@ -267,9 +296,11 @@ function render(c, k, overlay) {
     if (b.contrast != 100) f.push(`contrast(${b.contrast}%)`);
     if (b.sat != 100) f.push(`saturate(${b.sat}%)`);
     if (b.blur > 0) f.push(`blur(${b.blur * k}px)`);
-    c.filter = f.join(' ') || 'none';
     const w = im.naturalWidth * b.scale, h = im.naturalHeight * b.scale;
-    c.translate(b.x, b.y); c.rotate(rad(b.rot || 0)); c.drawImage(im, -w / 2, -h / 2, w, h);
+    let src = im;
+    if (CANVAS_FILTER) c.filter = f.join(' ') || 'none';
+    else if (f.length) src = adjustedBg(im, b, w * k, h * k);
+    c.translate(b.x, b.y); c.rotate(rad(b.rot || 0)); c.drawImage(src, -w / 2, -h / 2, w, h);
     c.restore();
   }
   for (const L of S.layers) { if (L.hidden) continue; if (L.type === 'text') drawText(c, L); else drawImg(c, L); }
@@ -759,11 +790,13 @@ function getSam() {
       if (LOWMEM) try { T.env.backends.onnx.wasm.numThreads = 1; } catch (e) {}
       const progress_callback = p => { if (p.status === 'progress' && p.progress != null) cutStatus(`First-time download of the cut-out tool… ${Math.round(p.progress)}%`); };
       let model = null, device = 'wasm';
-      if (navigator.gpu && !samForceWasm && !LOWMEM) {
+      let gpuOk = false;
+      if (navigator.gpu && !samForceWasm && !LOWMEM) { try { gpuOk = !!(await navigator.gpu.requestAdapter()); } catch (e) {} }
+      if (gpuOk) {
         try { model = await T.SamModel.from_pretrained(SAM_ID, { device: 'webgpu', dtype: 'fp32', progress_callback }); device = 'webgpu'; }
         catch (e) { console.warn('WebGPU cut-out failed, using CPU', e); model = null; }
       }
-      if (!model) model = await T.SamModel.from_pretrained(SAM_ID, { dtype: 'q8', progress_callback });
+      if (!model) model = await T.SamModel.from_pretrained(SAM_ID, { device: 'wasm', dtype: 'q8', progress_callback });
       const processor = await T.AutoProcessor.from_pretrained(SAM_ID);
       return { T, model, processor, device };
     })();
@@ -771,7 +804,35 @@ function getSam() {
   }
   return samP;
 }
+// Android app: the heavy "look at the picture" step runs natively (64-bit, all CPU cores).
+let nativeSam = !!(window.RGFAndroid && RGFAndroid.samNative), nativeWait = null, nativeId = 0;
+window.rgfSamProgress = p => cutStatus(`First-time download of the cut-out tool… ${p}%`);
+window.rgfSamDone = (id, meta) => { if (nativeWait && nativeWait.id === id) nativeWait.ok(meta); };
+window.rgfSamFail = (id, msg) => { if (nativeWait && nativeWait.id === id) nativeWait.no(new Error(msg)); };
+async function samEncodeNative(tok) {
+  const sam = await getSam(); if (tok !== Cut.token) return;
+  const W0 = Cut.src.width, H0 = Cut.src.height, k = 1024 / Math.max(W0, H0), w = Math.round(W0 * k), h = Math.round(H0 * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(Cut.src, 0, 0, w, h);
+  const b64 = await blobB64(new Blob([x.getImageData(0, 0, w, h).data])); c.width = 0;
+  cutStatus('Looking at the picture…');
+  const id = ++nativeId;
+  const meta = await new Promise((ok, no) => { nativeWait = { id, ok, no }; RGFAndroid.samEncode(id, b64, w, h); });
+  nativeWait = null; if (tok !== Cut.token) return;
+  const emb = {};
+  for (const [name, dims] of Object.entries(meta)) {
+    if (name === 'ms') continue;
+    const buf = await (await fetch('/sam/' + id + '/' + name)).arrayBuffer();
+    emb[name] = new sam.T.Tensor('float32', new Float32Array(buf), dims);
+  }
+  RGFAndroid.samFree(); console.log('native cut-out look took', meta.ms, 'ms');
+  if (tok !== Cut.token) return;
+  Cut.inputs = { original_sizes: [[H0, W0]], reshaped_input_sizes: [[h, w]] }; Cut.emb = emb;
+}
 async function samEncode(tok) {
+  if (nativeSam) {
+    try { return await samEncodeNative(tok); }
+    catch (e) { console.warn('native cut-out failed, using the web version', e); nativeSam = false; }
+  }
   let sam = await getSam();
   const blob = await new Promise(r => Cut.src.toBlob(r, 'image/png'));
   const url = URL.createObjectURL(blob);
@@ -1054,7 +1115,7 @@ async function openCut(srcCanvas, firstPt, full) {
     if (Cut.pts.length || Cut.rect) await queueDecode(); else cutStatus('Tap the object you want, or pick "Box" and drag around it.');
   } catch (e) {
     console.error(e);
-    if (tok === Cut.token) cutStatus('Could not load the cut-out tool (needs internet the first time): ' + (e.message || e));
+    if (tok === Cut.token) cutStatus(typeof e === 'number' || /^d+$/.test(String(e && e.message || e)) ? 'This device ran out of memory for the cut-out tool. Try a smaller picture, or close other apps.' : 'Could not load the cut-out tool (needs internet the first time): ' + (e.message || e));
   }
 }
 function closeCut() {
@@ -1213,7 +1274,14 @@ function renderLayers() {
 }
 
 /* ---------- Save: export, templates, backup ---------- */
+// Inside the Android app: files go to the phone's Gallery / Downloads through the app.
+const ANDROID = !!window.RGFAndroid;
+const blobB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 function download(blob, name) {
+  if (ANDROID) {
+    blobB64(blob).then(b => { const where = RGFAndroid.save(b, name, blob.type || 'application/octet-stream'); toast(where ? 'Saved to ' + where : 'Could not save the file.'); });
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
 }
@@ -1244,6 +1312,7 @@ $('#bExport').onclick = async () => {
 $('#bExportTop').onclick = () => { openTab('save'); $('#bExport').click(); };
 $('#bShare').onclick = async () => {
   select(null); const { blob, name } = await makeExport();
+  if (ANDROID) { if (!RGFAndroid.share(await blobB64(blob), name, blob.type)) toast('Could not open the share menu.'); return; }
   const file = new File([blob], name, { type: blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); } catch (e) {} }
   else { download(blob, name); toast('Sharing is not available here, so it was downloaded.'); }
@@ -1310,7 +1379,7 @@ async function loadLibrary() {
   for (const it of LIB) if (!IMG.has(it.id)) { try { IMG.set(it.id, await blobImg(it.blob)); } catch (e) {} }
   renderLib();
 }
-(async function init() {
+const appReady = (async function init() {
   await DB.open();
   try {
     for (const f of await DB.all('fonts')) { try { await addFontFace(f.name, f.blob); } catch (e) {} }
@@ -1329,5 +1398,20 @@ async function loadLibrary() {
   sizeCanvas(); new ResizeObserver(sizeCanvas).observe(cv);
   commit();
   Promise.all(FONTS.map(F => document.fonts.load(`${F.w} 40px "${F.f}"`).catch(() => {}))).then(() => { requestDraw(); renderPresets(); });
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!ANDROID && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
+
+/* ---------- Android app hooks ---------- */
+// Back button: close an open window first.
+window.rgfBack = () => {
+  for (const id of ['#cutModal', '#tagModal']) if (!$(id).hidden) { if (id === '#cutModal') closeCut(); else $(id).hidden = true; return true; }
+  if (S.moveBg) { $('#bMoveBg').click(); return true; }
+  if (S.sel) { select(null); requestDraw(); return true; }
+  return false;
+};
+// A picture shared to the app from the Gallery becomes the photo.
+window.rgfShared = async url => {
+  await appReady;
+  try { const r = await fetch(url); await setPhoto(await r.blob()); openTab('photo'); } catch (e) { toast('That picture could not be opened.'); }
+  if (window.RGFAndroid) RGFAndroid.sharedDone();
+};
