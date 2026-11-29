@@ -1313,13 +1313,23 @@ function renderLayers() {
     else { icon = document.createElement('img'); icon.src = IMG.get(L.img)?.src || ''; icon.alt = ''; }
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = L.type === 'text' ? (L.text || '').replace(/\n/g, ' / ') : (L.name || 'Image');
     r.append(icon, nm);
-    for (const [a, t, tip] of [['up', '▲', 'Bring forward'], ['down', '▼', 'Send back'], ['vis', L.hidden ? '◌' : '●', 'Hide / show'], ['lock', L.locked ? '🔒' : '🔓', 'Lock / unlock'], ['del', '✕', 'Delete']]) {
+    for (const [a, t, tip] of [['top', '⏫', 'Bring to front'], ['up', '▲', 'Bring forward one'], ['down', '▼', 'Send back one'], ['bottom', '⏬', 'Send to back'], ['vis', L.hidden ? '◌' : '●', 'Hide / show'], ['lock', L.locked ? '🔒' : '🔓', 'Lock / unlock'], ['del', '✕', 'Delete']]) {
       const b = document.createElement('button'); b.textContent = t; b.title = tip; b.dataset.a = a; r.append(b);
     }
     r.onclick = e => {
-      const a = e.target.dataset && e.target.dataset.a, i = S.layers.indexOf(L);
-      if (a === 'up' && i < S.layers.length - 1) { S.layers.splice(i, 1); S.layers.splice(i + 1, 0, L); }
-      else if (a === 'down' && i > 0) { S.layers.splice(i, 1); S.layers.splice(i - 1, 0, L); }
+      const a = e.target.dataset && e.target.dataset.a, i = S.layers.indexOf(L), n = S.layers.length;
+      const nameOf = X => X.type === 'text' ? '"' + (X.text || '').split('\n')[0].slice(0, 24) + '"' : (X.name || 'image');
+      const to = j => { S.layers.splice(i, 1); S.layers.splice(j, 0, L); };
+      if (a === 'up' || a === 'top') {
+        if (i >= n - 1) { toast('Already at the front'); return; }
+        if (a === 'top') { to(n - 1); toast('Now in front of everything'); }
+        else { const past = S.layers[i + 1]; to(i + 1); toast('Moved in front of ' + nameOf(past) + (i + 1 < n - 1 ? '. Press ⏫ to go all the way.' : '')); }
+      }
+      else if (a === 'down' || a === 'bottom') {
+        if (i <= 0) { toast('Already at the back (photo is always behind)'); return; }
+        if (a === 'bottom') { to(0); toast('Now behind everything except the photo'); }
+        else { const past = S.layers[i - 1]; to(i - 1); toast('Moved behind ' + nameOf(past)); }
+      }
       else if (a === 'vis') L.hidden = !L.hidden;
       else if (a === 'lock') L.locked = !L.locked;
       else if (a === 'del') { S.layers.splice(i, 1); if (S.sel === L.id) S.sel = null; }
