@@ -401,6 +401,8 @@ function endPtr(e) {
 cv.addEventListener('pointerup', endPtr);
 cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('contextmenu', e => e.preventDefault());
+// iPhone Safari: stop two-finger pinch from zooming the whole page instead of the text.
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
 
 function startPinch() {
   const [a, b] = [...ptrs.values()];
@@ -921,7 +923,20 @@ async function makeExport() {
   $('#exInfo').textContent = `${name}: ${c.width}×${c.height}, ${mb.toFixed(2)} MB` + (mb > 2 ? '. That is over 2 MB, which YouTube may refuse. Pick JPG or a smaller size.' : '');
   return { blob, name };
 }
-$('#bExport').onclick = async () => { select(null); const { blob, name } = await makeExport(); download(blob, name); };
+// iPhone/iPad: a plain download lands in Files, so use the share sheet ("Save Image" puts it in Photos).
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function shareOrDownload(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return true; }
+  }
+  download(blob, name); return false;
+}
+$('#bExport').onclick = async () => {
+  select(null); const { blob, name } = await makeExport();
+  if (IOS) { if (!(await shareOrDownload(blob, name))) toast('Saved to Files (Downloads).'); }
+  else download(blob, name);
+};
 $('#bExportTop').onclick = () => { openTab('save'); $('#bExport').click(); };
 $('#bShare').onclick = async () => {
   select(null); const { blob, name } = await makeExport();

@@ -12,6 +12,11 @@ Android needs the app on an https web address (for example GitHub Pages or Netli
 Open that address in Chrome, then menu > "Add to Home screen" / "Install app".
 Your photos, library, styles and templates stay on each device. Nothing is uploaded.
 
+## Use it on iPhone / iPad
+Open the same address in **Safari**, tap Share > "Add to Home Screen". Open it from the home-screen icon.
+Export opens the share sheet: pick "Save Image" to put the thumbnail in Photos.
+The home-screen app keeps its own library, separate from the Safari tab, so use the home-screen icon every time.
+
 ## Moving your library between PC and phone
 Save tab > "Back up library" makes one file. On the other device: Save tab > "Load backup".
 

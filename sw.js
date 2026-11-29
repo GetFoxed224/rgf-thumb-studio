@@ -1,7 +1,7 @@
 // Offline support. App files: network first (so updates arrive), cache as fallback.
 // Fonts and the cut-out tool: cache first, so they work offline after the first use.
-const V = 'rgf-thumb-v1';
-const SHELL = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const V = 'rgf-thumb-v2';
+const SHELL = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'rgf-thumb-ext').map(k => caches.delete(k)))));
