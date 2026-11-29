@@ -643,7 +643,7 @@ function fitBg(mode) {
 }
 async function setPhoto(file) {
   try {
-    const blob = await shrink(file, 2560, 'image/jpeg');
+    const blob = await shrink(file, LOWMEM ? 2560 : 3840, 'image/jpeg');
     const id = 'photo:' + uid(); IMG.set(id, await blobImg(blob));
     photoBlob = blob; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
     toast('Photo in. Hold on an object to cut it out.');
@@ -748,6 +748,7 @@ async function seedBuiltins() {
 const Cut = { src: null, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, inputs: null, emb: null, mode: 'add', token: 0, box: null, drag: null, hover: null };
 let samP = null, samForceWasm = false;
 const LOWMEM = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+const HIRES = LOWMEM ? 2400 : 4096; // biggest side of a saved sticker
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6';
 const SAM_ID = 'Xenova/slimsam-77-uniform';
 function cutStatus(t) { $('#cutStatus').textContent = t; }
@@ -1039,9 +1040,9 @@ function cutUndo() {
   else if (h.t === 'pick') { Cut.pick = h.prev; rebuildMask(); drawCut(); }
 }
 const brushR = () => Cut.src.width * (+$('#cutBrush').value) / 200;
-async function openCut(srcCanvas, firstPt) {
+async function openCut(srcCanvas, firstPt, full) {
   const tok = ++Cut.token;
-  Object.assign(Cut, { srcData: null, samCv: null, samKey: null, src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
+  Object.assign(Cut, { full: full || null, srcData: null, samCv: null, samKey: null, src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
   setCutMode('add');
   const cc = $('#cutCv'); cc.width = srcCanvas.width; cc.height = srcCanvas.height;
   $('#cutName').value = ''; $('#cutTags').value = ''; $('#cutModal').hidden = false;
@@ -1060,7 +1061,7 @@ function closeCut() {
   Cut.token++; $('#cutModal').hidden = true;
   // Hand the memory back straight away (iPhone Safari is strict about canvas memory).
   for (const c of [Cut.src, Cut.maskCv, Cut.samCv]) if (c && c !== $('#cutCv')) { c.width = 0; c.height = 0; }
-  Object.assign(Cut, { src: null, srcData: null, live: null, maskCv: null, samCv: null, samKey: null, cands: null, inputs: null, emb: null });
+  Object.assign(Cut, { full: null, src: null, srcData: null, live: null, maskCv: null, samCv: null, samKey: null, cands: null, inputs: null, emb: null });
 }
 function setCutMode(m) {
   Cut.mode = m;
@@ -1119,13 +1120,35 @@ $('#cutTight').addEventListener('input', () => { if (Cut.src) { rebuildMask(); d
   cc.addEventListener('pointercancel', end);
   cc.addEventListener('pointerleave', () => { if (Cut.hover) { Cut.hover = null; drawCutSoon(); } });
 }
+// Full-sharpness sticker: the outline found on the small working copy is laid over the original picture.
+function hiResCut(x0, y0, sw, sh) {
+  const f = Cut.full; if (!f) return null;
+  const im = f.im, nw = im.naturalWidth || im.width, nh = im.naturalHeight || im.height, a = rad(f.rot || 0);
+  const rw = Math.abs(nw * Math.cos(a)) + Math.abs(nh * Math.sin(a));
+  let F = rw / Cut.src.width; F = Math.min(F, HIRES / Math.max(sw, sh));
+  if (F < 1.1) return null;
+  const cw = Math.round(sw * F), ch = Math.round(sh * F), s = F * Cut.src.width / rw;
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.save(); x.translate(-x0 * F, -y0 * F); x.translate(Cut.src.width * F / 2, Cut.src.height * F / 2); x.rotate(a);
+  x.drawImage(im, -nw * s / 2, -nh * s / 2, nw * s, nh * s); x.restore();
+  const m = document.createElement('canvas'); m.width = sw; m.height = sh; const mx = m.getContext('2d');
+  mx.filter = 'blur(0.8px)'; mx.drawImage(Cut.maskCv, x0, y0, sw, sh, 0, 0, sw, sh); mx.filter = 'none';
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(m, 0, 0, sw, sh, 0, 0, cw, ch);
+  m.width = 0;
+  return c;
+}
 async function saveCut(place) {
   if (!Cut.box) { toast('Tap the object first'); return; }
-  const o = objectCanvas(), b = Cut.box, pad = 3;
-  const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(o.width - 1, b.x1 + pad), y1 = Math.min(o.height - 1, b.y1 + pad);
-  const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
-  c.getContext('2d').drawImage(o, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const b = Cut.box, pad = 3, W0 = Cut.src.width, H0 = Cut.src.height;
+  const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(W0 - 1, b.x1 + pad), y1 = Math.min(H0 - 1, b.y1 + pad);
+  let c = null;
+  try { c = hiResCut(x0, y0, x1 - x0 + 1, y1 - y0 + 1); } catch (e) { console.warn('full-size cut failed, using working copy', e); c = null; }
+  if (!c) {
+    const o = objectCanvas(); c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+    c.getContext('2d').drawImage(o, x0, y0, c.width, c.height, 0, 0, c.width, c.height); o.width = 0;
+  }
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); c.width = 0;
   const name = $('#cutName').value.trim() || 'Cut-out ' + new Date().toLocaleDateString();
   const it = await addLibItem(blob, name, parseTags($('#cutTags').value));
   closeCut(); toast('Saved to your library');
@@ -1153,12 +1176,12 @@ function openCutFromPhoto(p) {
     if (ix >= 0 && iy >= 0 && ix < c.width && iy < c.height) pt = { x: ix, y: iy };
   }
   if (navigator.vibrate) navigator.vibrate(20);
-  openCut(c, pt);
+  openCut(c, pt, { im, rot: S.bg.rot || 0 });
 }
 $('#bCutPhoto').onclick = () => openCutFromPhoto(null);
 $('#fCutSrc').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const im = await blobImg(f); openCut(canvasFromImage(im).c, null); } catch (err) { toast('That picture could not be opened.'); }
+  try { const im = await blobImg(await shrink(f, HIRES, f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.95)); openCut(canvasFromImage(im).c, null, { im, rot: 0 }); } catch (err) { toast('That picture could not be opened.'); }
 };
 
 /* ---------- Layers panel ---------- */
