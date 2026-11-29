@@ -777,7 +777,7 @@ async function seedBuiltins() {
 // Second set of built-in shapes (added 2026-11-30). Runs once, on top of the first set.
 async function seedShapes2() {
   if (await DB.get('state', 'seeded2')) return;
-  try { await document.fonts.load('900 100px Anton'); } catch (e) {}
+  try { await Promise.race([document.fonts.load('400 100px Anton'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
   const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.lineJoin = 'round'; x.lineCap = 'round'; fn(x); return new Promise(r => c.toBlob(r, 'image/png')); };
   const poly = (x, pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); };
   const outlined = (x, fill, out = '#000', ow = 30, inner = '#fff', iw = 14) => { x.lineWidth = ow; x.strokeStyle = out; x.stroke(); if (inner) { x.lineWidth = iw; x.strokeStyle = inner; x.stroke(); } x.fillStyle = fill; x.fill(); };
