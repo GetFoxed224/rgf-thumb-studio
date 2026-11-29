@@ -895,8 +895,11 @@ function boxFit(m, rect) {
 function autoPick(c, rect) {
   let best = -1;
   if (rect) { let bv = -1; c.forEach((m, i) => { const v = boxFit(m, rect) * m.s; if (v > bv) { bv = v; best = i; } }); return best; }
-  const top = Math.max(...c.map(m => m.s));
-  c.forEach((m, i) => { if (m.a && m.s >= top - 0.1 && (best < 0 || m.a > c[best].a)) best = i; });
+  // A tap means "this object": skip guesses that are really the background (nearly all the picture, or touching 3+ edges).
+  const bg = m => { const [x0, y0, x1, y1] = m.b, e = (x0 <= 2) + (y0 <= 2) + (x1 >= m.w - 3) + (y1 >= m.h - 3); return m.a > m.w * m.h * 0.8 || e >= 3; };
+  const ok = c.map((m, i) => i).filter(i => c[i].a && !bg(c[i])), pool = ok.length ? ok : c.map((m, i) => i);
+  const top = Math.max(...pool.map(i => c[i].s));
+  for (const i of pool) { const m = c[i]; if (m.a && m.s >= top - 0.1 && (best < 0 || m.a > c[best].a)) best = i; }
   return best < 0 ? 0 : best;
 }
 // This model has no box input, so try taps on a 3x3 grid inside the box and keep the tap whose guess fits it best.
