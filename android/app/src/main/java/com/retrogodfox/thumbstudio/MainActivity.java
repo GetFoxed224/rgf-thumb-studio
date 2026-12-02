@@ -45,9 +45,28 @@ public class MainActivity extends Activity {
     ValueCallback<Uri[]> pickCb;
     Uri sharedIn;
     boolean pageReady;
-    SamNative sam;
+    static SamNative sam;               // shared by both screens' windows: the model loads once
     volatile Map<String, Object[]> samOut;
-    SecondScreen second;
+    SecondScreen second;                // main window only
+    boolean visible;
+    // The picture window and, on dual-screen handhelds, the tools window on the other screen.
+    static MainActivity main, tools;
+
+    boolean isTools() { return false; }
+
+    @SuppressWarnings("deprecation")
+    int displayId() {
+        android.view.Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        return d == null ? 0 : d.getDisplayId();
+    }
+
+    /** Tells the picture window whether the tools window is up, so it can switch its layout. */
+    static void tellMain(boolean on) {
+        MainActivity m = main;
+        if (m != null) m.js("window.rgfDual && rgfDual(" + on + ")");
+    }
+
+    void dualChanged() { js("window.rgf2nd && rgf2nd()"); }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -142,17 +161,21 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
 
-        second = new SecondScreen(this, () -> js("window.rgf2nd && rgf2nd()"));
+        if (isTools()) tools = this;
+        else { main = this; second = new SecondScreen(this); }
 
-        takeShared(getIntent());
+        if (!isTools()) takeShared(getIntent());
         if (saved != null) web.restoreState(saved);
-        else web.loadUrl(START);
+        else web.loadUrl(isTools() ? START + "?role=tools" : START);
     }
 
     // Back: close the open window inside the app first; otherwise leave the app (it keeps your work).
     void goBack() {
         web.evaluateJavascript("(window.rgfBack ? window.rgfBack() : false)", r -> {
-            if (!"true".equals(r)) moveTaskToBack(true);
+            if ("true".equals(r)) return;
+            // Back on the tools screen hands that screen back; the 🖥 button brings the tools again.
+            if (isTools() && main != null && main.second != null) { main.second.setWanted(false); main.dualChanged(); }
+            else moveTaskToBack(true);
         });
     }
 
@@ -204,19 +227,34 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onStart() { super.onStart(); if (second != null) second.start(); }
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        if (second != null) second.start();
+        if (isTools()) { tellMain(true); if (main != null) main.dualChanged(); }
+    }
 
     // Leaving the app hands the other screen back, so it never sits over another app.
     @Override
-    protected void onStop() { super.onStop(); if (second != null) second.stop(); }
+    protected void onStop() {
+        super.onStop();
+        visible = false;
+        if (second != null) second.stop();
+        if (isTools()) { tellMain(false); if (main != null) main.dualChanged(); }
+    }
 
     @Override
-    protected void onDestroy() { if (second != null) second.release(); super.onDestroy(); }
+    protected void onDestroy() {
+        if (second != null) second.release();
+        if (tools == this) { tools = null; tellMain(false); if (main != null) main.dualChanged(); }
+        if (main == this) main = null;
+        super.onDestroy();
+    }
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        if (second != null) { second.refresh(); js("window.rgf2nd && rgf2nd()"); }
+        if (second != null) { second.refresh(); dualChanged(); }
     }
 
     @Override
@@ -330,19 +368,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void samFree() { samOut = null; }
 
-        /** Second screen: 0 = none, 1 = there but switched off, 2 = showing the thumbnail. */
+        /** Second screen: 0 = none, 1 = there but the tools are not on it, 2 = tools are on it. */
         @JavascriptInterface
         public int screen2() {
-            if (second == null || !second.available()) return 0;
-            return second.showing() ? 2 : 1;
+            MainActivity m = main;
+            SecondScreen sc = m == null ? null : m.second;
+            if (sc == null || !sc.available()) return 0;
+            return sc.showing() ? 2 : 1;
         }
 
         @JavascriptInterface
         public void screen2On(boolean on) {
-            runOnUiThread(() -> { second.setWanted(on); js("window.rgf2nd && rgf2nd()"); });
+            MainActivity m = main;
+            if (m == null || m.second == null) return;
+            m.runOnUiThread(() -> { m.second.setWanted(on); m.dualChanged(); });
         }
 
+        /** Passes a message (JSON text) to the web app in the other screen's window. */
         @JavascriptInterface
-        public void screen2Frame(String b64) { if (second != null) second.frame(b64); }
+        public void dualSend(String msg) {
+            MainActivity other = isTools() ? main : tools;
+            if (other == null || other.web == null) return;
+            String q = org.json.JSONObject.quote(msg);
+            other.runOnUiThread(() -> other.web.evaluateJavascript("window.rgfDualRecv && rgfDualRecv(" + q + ")", null));
+        }
     }
 }

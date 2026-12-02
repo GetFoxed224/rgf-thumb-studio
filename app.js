@@ -105,8 +105,9 @@ const DB = {
   },
   async all(s) { return (await this.tx(s, 'readonly', st => st.getAll())) || []; },
   get(s, id) { return this.tx(s, 'readonly', st => st.get(id)); },
-  put(s, v) { return this.tx(s, 'readwrite', st => st.put(v)); },
-  del(s, id) { return this.tx(s, 'readwrite', st => st.delete(id)); }
+  // Library, styles, templates and fonts are shared by both screens: tell the other copy to reload them.
+  put(s, v) { return this.tx(s, 'readwrite', st => st.put(v)).then(r => { if (s !== 'state') dualSend({ t: 'db', s }); return r; }); },
+  del(s, id) { return this.tx(s, 'readwrite', st => st.delete(id)).then(r => { dualSend({ t: 'db', s }); return r; }); }
 };
 
 /* ---------- State ---------- */
@@ -118,29 +119,56 @@ const S = {
 const IMG = new Map();          // image id -> <img>
 let LIB = [];                   // library items {id, name, tags[], blob, added}
 let MYSTYLES = [];
-let photoBlob = null;
+let photoBlob = null, photoId = null;
 const selLayer = () => S.layers.find(l => l.id === S.sel) || null;
 
 /* ---------- Undo / redo ---------- */
 const hist = { stack: [], th: [], i: -1 };
 const snap = () => JSON.stringify({ bg: S.bg, layers: S.layers }, (k, v) => (k[0] === '_' ? undefined : v));
+// Two screens (Retroid Pocket Duo, AYN Thor): the top screen runs the canvas ("main"), the bottom screen runs a
+// second copy of the app showing only the tool tabs ("tools"). The Android app passes messages between them.
+// The main copy owns undo history; the tools copy sends it every change and asks it to undo/redo.
+const ROLE = new URLSearchParams(location.search).get('role') === 'tools' ? 'tools' : 'main';
+let DUAL = false;
+function dualSend(m) { if (DUAL && window.RGFAndroid && RGFAndroid.dualSend) RGFAndroid.dualSend(typeof m === 'string' ? m : JSON.stringify(m)); }
+const dualState = () => JSON.stringify({ bg: S.bg, layers: S.layers, sel: S.sel, moveBg: S.moveBg, safe: S.safe, lastFont: S.lastFont, lastStyle: S.lastStyle }, (k, v) => (k[0] === '_' ? undefined : v));
+let dualLast = '', dualT = 0, dualAt = 0;
+// The tools copy stays quiet until the main copy has sent it the current picture, so it never overwrites newer work.
+let dualSynced = ROLE === 'main';
+function dualFlush(c) {
+  if (!DUAL || !dualSynced) return;
+  const s = dualState(); dualAt = performance.now();
+  if (s === dualLast && !c) return;
+  dualLast = s; dualSend('{"t":"state","c":' + !!c + ',"s":' + s + '}');
+}
+// Called on every redraw: sends at most ~15 times a second while you drag, and always the final state.
+function dualPush() {
+  if (!DUAL || dualT) return;
+  dualT = setTimeout(() => { dualT = 0; dualFlush(false); }, Math.max(0, 66 - (performance.now() - dualAt)));
+}
+function dualHist() {
+  if (!DUAL || ROLE !== 'main') return;
+  const from = Math.max(0, hist.stack.length - 40);
+  dualSend({ t: 'hist', n: hist.stack.length, i: hist.i, from, th: hist.th.slice(from) });
+}
 function commit() {
   const L = selLayer();
   if (L && L.type === 'text') { S.lastFont = L.font; S.lastStyle = clone(L.style); }
+  if (ROLE === 'tools' && DUAL) { clearTimeout(dualT); dualT = 0; dualFlush(true); autosave(); renderLayers(); return; }
   const s = snap();
   if (hist.stack[hist.i] === s) return;
   hist.stack = hist.stack.slice(0, hist.i + 1); hist.th = hist.th.slice(0, hist.i + 1); hist.stack.push(s); hist.th.push(null);
   if (hist.stack.length > 120) { hist.stack.shift(); hist.th.shift(); }
   hist.i = hist.stack.length - 1;
-  autosave(); renderLayers(); histThumbSoon();
+  autosave(); renderLayers(); histThumbSoon(); dualHist();
 }
 function restoreSnap(s) {
   const o = JSON.parse(s); S.bg = o.bg; S.layers = o.layers;
   if (!selLayer()) S.sel = null;
   syncUI(); requestDraw(); autosave();
 }
-function undo() { if (hist.i > 0) { hist.i--; restoreSnap(hist.stack[hist.i]); renderHist(); } }
-function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; restoreSnap(hist.stack[hist.i]); renderHist(); } }
+function undo() { if (ROLE === 'tools' && DUAL) { dualSend({ t: 'undo' }); return; } if (hist.i > 0) { hist.i--; restoreSnap(hist.stack[hist.i]); renderHist(); } }
+function redo() { if (ROLE === 'tools' && DUAL) { dualSend({ t: 'redo' }); return; } if (hist.i < hist.stack.length - 1) { hist.i++; restoreSnap(hist.stack[hist.i]); renderHist(); } }
 // History strip (Layers tab): a small picture of each step; tap one to jump back (or forward) to it.
 let histT = 0;
 function histThumbSoon() { clearTimeout(histT); histT = setTimeout(() => {
@@ -148,7 +176,7 @@ function histThumbSoon() { clearTimeout(histT); histT = setTimeout(() => {
   const c = document.createElement('canvas'); c.width = 192; c.height = 108;
   const keep = S.sel; S.sel = null;
   try { render(c.getContext('2d'), 192 / W, false); hist.th[i] = c.toDataURL('image/jpeg', 0.6); } catch (e) {}
-  S.sel = keep; c.width = 0; requestDraw(); renderHist();
+  S.sel = keep; c.width = 0; requestDraw(); renderHist(); dualHist();
 }, 500); }
 function renderHist() {
   const box = $('#histList'); if (!box) return; box.innerHTML = '';
@@ -158,16 +186,18 @@ function renderHist() {
     b.title = j === hist.i ? 'Now' : j < hist.i ? (hist.i - j) + ' step(s) back' : (j - hist.i) + ' step(s) forward (redo)';
     if (hist.th[j]) { const im = document.createElement('img'); im.src = hist.th[j]; im.alt = ''; b.append(im); } else b.textContent = '…';
     const n = document.createElement('span'); n.textContent = j === hist.i ? 'Now' : (j < hist.i ? '−' + (hist.i - j) : '+' + (j - hist.i)); b.append(n);
-    b.onclick = () => { if (j === hist.i) return; const back = j < hist.i; hist.i = j; restoreSnap(hist.stack[j]); renderHist(); renderLayers(); toast(back ? 'Went back. Tap a lighter picture to go forward again.' : 'Went forward'); };
+    b.onclick = () => { if (j === hist.i) return; if (ROLE === 'tools' && DUAL) { dualSend({ t: 'jump', j }); return; } const back = j < hist.i; hist.i = j; restoreSnap(hist.stack[j]); renderHist(); renderLayers(); toast(back ? 'Went back. Tap a lighter picture to go forward again.' : 'Went forward'); };
     box.append(b);
   }
 }
 let saveT;
-function autosave() {
+function autosave(now) {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
+    // Two screens: if the other copy just opened a photo this copy has not loaded yet, leave saving to that copy.
+    if (DUAL && S.bg.img && String(S.bg.img).startsWith('photo:') && S.bg.img !== photoId) return;
     DB.put('state', { id: 'current', bg: S.bg, layers: JSON.parse(snap()).layers, photo: photoBlob ? { id: S.bg.img, blob: photoBlob } : null, lastFont: S.lastFont, lastStyle: S.lastStyle }).catch(() => {});
-  }, 700);
+  }, now ? 0 : 700);
 }
 
 /* ---------- Drawing ---------- */
@@ -441,10 +471,11 @@ let rafP = false, miniT;
 function requestDraw() {
   if (rafP) return; rafP = true;
   requestAnimationFrame(() => {
-    rafP = false; render(ctx, CK, true);
+    rafP = false; dualPush();
+    if (ROLE === 'tools' && DUAL) return;   // the picture is on the other screen
+    render(ctx, CK, true);
     clearTimeout(miniT);
     miniT = setTimeout(() => { if (mini.offsetParent) { render(mctx, mini.width / W, false); RS = CK; } }, 150);
-    push2nd();
   });
 }
 function sizeCanvas() {
@@ -793,7 +824,8 @@ async function setPhoto(file) {
   try {
     const blob = await shrink(file, LOWMEM ? 2560 : 3840, 'image/jpeg');
     const id = 'photo:' + uid(); IMG.set(id, await blobImg(blob));
-    photoBlob = blob; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
+    photoBlob = blob; photoId = id; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
+    autosave(true);   // the other screen loads the new photo from storage
     toast('Photo in. Hold on an object to cut it out.');
     setTimeout(preEncodePhoto, 600);
   } catch (e) { toast('That picture could not be opened.'); }
@@ -1560,37 +1592,68 @@ function renderLayers() {
 /* ---------- Save: export, templates, backup ---------- */
 // Inside the Android app: files go to the phone's Gallery / Downloads through the app.
 const ANDROID = !!window.RGFAndroid;
-// Dual-screen handhelds (Retroid Pocket Duo, AYN Thor): the other screen shows a live, clean copy.
-// While you drag it updates about 4 times a second at 960 wide, then sends a sharp 1280 copy once you stop.
-var s2State = 0, s2Fast = 0, s2Sharp = 0, s2Last = 0;
-function send2nd(w) {
-  if (!ANDROID || s2State !== 2) return;
-  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * H / W);
-  render(c.getContext('2d'), w / W, false); RS = CK;
-  try { RGFAndroid.screen2Frame(c.toDataURL('image/jpeg', 0.88).split(',')[1]); } catch (e) {}
-  c.width = 0; s2Last = performance.now();
+/* ---------- Two screens: picture on top, tools on the bottom screen ---------- */
+async function dualImgs() {
+  const missing = [S.bg.img, ...S.layers.map(l => l.img)].filter(id => id && !IMG.has(id));
+  if (!missing.length) return;
+  if (missing.some(id => !String(id).startsWith('photo:'))) await loadLibrary();
+  // A photo the other screen just opened: it saves it straight away; read it from storage.
+  for (let k = 0; k < 20 && S.bg.img && String(S.bg.img).startsWith('photo:') && !IMG.has(S.bg.img); k++) {
+    const st = await DB.get('state', 'current');
+    if (st && st.photo && st.photo.id === S.bg.img) { IMG.set(st.photo.id, await blobImg(st.photo.blob)); photoBlob = st.photo.blob; photoId = st.photo.id; break; }
+    await new Promise(r => setTimeout(r, 300));
+  }
+  requestDraw();
 }
-function push2nd() {
-  if (s2State !== 2) return;
-  clearTimeout(s2Sharp); s2Sharp = setTimeout(() => send2nd(1280), 400);
-  if (!s2Fast) s2Fast = setTimeout(() => { s2Fast = 0; send2nd(960); }, Math.max(0, 250 - (performance.now() - s2Last)));
-}
+window.rgfDualRecv = async str => {
+  const m = JSON.parse(str);
+  if (m.t === 'state') {
+    const s = m.s;
+    S.bg = s.bg; S.layers = s.layers; S.sel = s.sel; S.moveBg = s.moveBg; S.safe = s.safe;
+    if (s.lastFont) S.lastFont = s.lastFont; if (s.lastStyle) S.lastStyle = s.lastStyle;
+    if (!selLayer()) S.sel = null;
+    dualLast = dualState(); dualSynced = true;
+    syncUI(); requestDraw(); renderLayers();
+    if (m.c && ROLE === 'main') commit();
+    dualImgs();
+  } else if (m.t === 'hello' && ROLE === 'main') {
+    if (!DUAL) rgfDual(true); else { dualLast = ''; dualFlush(false); dualHist(); }
+  } else if (ROLE === 'main' && m.t === 'undo') undo();
+  else if (ROLE === 'main' && m.t === 'redo') redo();
+  else if (ROLE === 'main' && m.t === 'jump') { if (hist.i !== m.j && hist.stack[m.j]) { hist.i = m.j; restoreSnap(hist.stack[m.j]); renderHist(); renderLayers(); } dualHist(); }
+  else if (m.t === 'hist' && ROLE === 'tools') {
+    hist.stack = new Array(m.n).fill(''); hist.th = new Array(m.n).fill(null); hist.i = m.i;
+    m.th.forEach((t, k) => { hist.th[m.from + k] = t; });
+    renderHist();
+  } else if (m.t === 'db') {
+    if (m.s === 'logos') await loadLibrary();
+    else if (m.s === 'styles') { MYSTYLES = (await DB.all('styles')).sort((a, b) => a.added - b.added); renderPresets(); }
+    else if (m.s === 'templates') renderTpls();
+    else if (m.s === 'fonts') { for (const f of await DB.all('fonts')) { if (!document.fonts.check(`40px "${f.name}"`)) try { await addFontFace(f.name, f.blob); } catch (e) {} } buildFonts(); }
+  }
+};
+// The Android app says whether the other screen is in use (main copy only).
+window.rgfDual = on => {
+  if (ROLE !== 'main') return;
+  DUAL = !!on; document.body.classList.toggle('dualMain', DUAL);
+  if (DUAL) { dualLast = ''; dualFlush(false); dualHist(); }
+  sizeCanvas(); requestDraw(); rgf2nd();
+};
 window.rgf2nd = () => {
-  if (!ANDROID || !RGFAndroid.screen2) return;
-  const was = s2State; s2State = RGFAndroid.screen2();
-  const b = $('#b2nd'); b.hidden = !s2State; b.classList.toggle('on', s2State === 2);
-  if (s2State === 2 && was !== 2) { clearTimeout(s2Sharp); s2Sharp = setTimeout(() => send2nd(1280), 50); }
+  if (!ANDROID || !RGFAndroid.screen2 || ROLE !== 'main') return;
+  const st = RGFAndroid.screen2(), b = $('#b2nd');
+  b.hidden = !st; b.classList.toggle('on', st === 2);
+  if ((st === 2) !== DUAL) rgfDual(st === 2);
 };
 $('#b2nd').onclick = () => {
-  const on = s2State !== 2;
-  try { localStorage.rgf2ndOff = on ? '' : '1'; } catch (e) {}
+  const on = !$('#b2nd').classList.contains('on');
   RGFAndroid.screen2On(on);
-  toast(on ? 'Thumbnail is on the second screen.' : 'Second screen handed back.');
+  toast(on ? 'Tools moved to the bottom screen.' : 'Tools are back on this screen.');
 };
-if (ANDROID && RGFAndroid.screen2) {
-  let off = false; try { off = localStorage.rgf2ndOff === '1'; } catch (e) {}
-  if (off) RGFAndroid.screen2On(false); else setTimeout(rgf2nd, 0);
-}
+if (ANDROID && ROLE === 'tools') {
+  document.body.classList.add('dualTools');
+  setTimeout(() => appReady.then(() => { DUAL = true; dualSend({ t: 'hello' }); }), 0);   // appReady is set up further down
+} else if (ANDROID && RGFAndroid.screen2) setTimeout(rgf2nd, 0);
 const blobB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 function download(blob, name) {
   if (ANDROID) {
@@ -1740,7 +1803,7 @@ const appReady = (async function init() {
     await loadLibrary();
     const st = await DB.get('state', 'current');
     if (st) {
-      if (st.photo && st.photo.blob) { IMG.set(st.photo.id, await blobImg(st.photo.blob)); photoBlob = st.photo.blob; }
+      if (st.photo && st.photo.blob) { IMG.set(st.photo.id, await blobImg(st.photo.blob)); photoBlob = st.photo.blob; photoId = st.photo.id; }
       Object.assign(S.bg, st.bg || {}); S.layers = st.layers || [];
       if (S.bg.img && !IMG.has(S.bg.img)) S.bg.img = null;
       if (st.lastFont) S.lastFont = st.lastFont; if (st.lastStyle) S.lastStyle = st.lastStyle;
