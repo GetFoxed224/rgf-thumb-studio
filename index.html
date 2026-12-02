@@ -28,6 +28,7 @@
     <button id="bDup" title="Duplicate (Ctrl+D)">⧉</button>
     <button id="bDel" title="Delete (Del)">✕</button>
     <button id="bSafe" title="Show the YouTube timestamp corner">⏱</button>
+    <button id="bYtPrev" title="See it like it will look on YouTube">👁</button>
     <button id="bExportTop" class="primary">Export</button>
   </div>
 </header>
@@ -60,6 +61,7 @@
         <label class="btn primary">Open photo<input type="file" accept="image/*" id="fPhoto" hidden></label>
         <button class="btn" id="bBlank">Remove photo</button>
         <label class="btn">+ Photo on top<input type="file" accept="image/*" multiple id="fOverlay" hidden></label>
+        <button class="btn" id="bSubject" title="Find the main thing in the photo and make it a sticker">✂ Cut out main subject</button>
       </div>
       <label class="row"><span>Back colour</span><input type="color" data-bg="color"></label>
       <label class="row chk"><span>Gradient back</span><input type="checkbox" data-bg="grad"></label>
@@ -108,6 +110,7 @@
         </div>
         <label class="row"><span>Size</span><input type="range" min="10" max="420" data-k="size"><output></output></label>
         <label class="row"><span>Angle</span><input type="range" min="-180" max="180" data-k="rot"><output></output><button class="mini" id="bRot0">0</button></label>
+        <label class="row"><span>Bend</span><input type="range" min="-100" max="100" data-k="arc"><output></output><button class="mini" id="bArc0">0</button></label>
         <label class="row"><span>Letter gap</span><input type="range" min="-20" max="60" data-k="letter"><output></output></label>
         <label class="row"><span>Line gap</span><input type="range" min="0.6" max="1.8" step="0.02" data-k="lineH"><output></output></label>
         <div class="sub">Font <label class="linkBtn">+ add my own font<input type="file" accept=".ttf,.otf,.woff,.woff2" id="fFont" hidden></label></div>
@@ -195,6 +198,8 @@
     <div class="tab" id="tab-layers">
       <p class="note">Top of the list = in front. ▲ ▼ move one step; ⏫ ⏬ go all the way. Things in the background photo itself are always behind.</p>
       <div id="layerList"></div>
+      <div class="sub">History <span class="note">tap a picture to go back to it (nothing is lost: you can tap forward again)</span></div>
+      <div id="histList" class="histList"></div>
     </div>
 
     <!-- SAVE -->
@@ -275,6 +280,22 @@
       <button class="btn danger" id="tagDel">Delete</button>
       <button class="btn" id="tagCancel">Cancel</button>
       <button class="btn primary" id="tagOk">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="ytModal" hidden>
+  <div class="cutBox yt">
+    <div class="cutHead"><b>How it looks on YouTube</b>
+      <span class="ytOpts"><label class="chk"><input type="checkbox" id="ytLight"> Light mode</label> <button class="btn" id="ytClose">Close</button></span></div>
+    <input type="text" id="ytTitle" maxlength="100" placeholder="Video title">
+    <div class="ytScroll" id="ytWrap">
+      <div class="ytSec">Computer: home page</div>
+      <div class="ytGrid" id="ytHome"></div>
+      <div class="ytSec">Phone: feed (real size on a phone is about this wide)</div>
+      <div class="ytPhone" id="ytPhone"></div>
+      <div class="ytSec">Computer: "Up next" beside a video (the smallest it gets)</div>
+      <div class="ytSide" id="ytSide"></div>
     </div>
   </div>
 </div>

@@ -165,3 +165,37 @@ summary{cursor:pointer;font-weight:700;padding:6px 0}
 .glowSw{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}
 .glowSw .sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
 .glowSw .sw:hover{border-color:#fff}
+
+/* YouTube preview */
+.cutBox.yt{width:min(1100px,100%);max-height:96vh}
+.ytOpts{display:flex;gap:10px;align-items:center;font-size:13px}
+#ytTitle{width:100%}
+.ytScroll{overflow:auto;border-radius:10px;padding:14px;background:#0f0f0f;color:#f1f1f1;font-family:Roboto,Arial,sans-serif}
+.ytScroll.light{background:#fff;color:#0f0f0f}
+.ytSec{font-size:12px;opacity:.6;margin:4px 0 8px;text-transform:uppercase;letter-spacing:.05em}
+.ytGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px 12px;margin-bottom:22px}
+.ytThumb{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#272727}
+.light .ytThumb{background:#e5e5e5}
+.ytThumb img{width:100%;height:100%;display:block;object-fit:cover}
+.ytDur{position:absolute;right:6px;bottom:6px;background:#000c;color:#fff;font-size:12px;font-weight:500;padding:1px 4px;border-radius:4px}
+.ytMeta{display:flex;gap:10px;margin-top:10px}
+.ytAva{width:36px;height:36px;border-radius:50%;flex:none;background:#444 center/cover}
+.ytT{font-size:15px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ytS{font-size:13px;opacity:.65;margin-top:3px}
+.ytFake .ytT,.ytFake .ytS{background:#ffffff18;color:transparent;border-radius:4px}
+.light .ytFake .ytT,.light .ytFake .ytS{background:#0000000f}
+.ytPhone{width:360px;max-width:100%;margin-bottom:22px}
+.ytPhone .ytThumb{border-radius:0}
+.ytPhone .ytMeta{padding:0 10px}
+.ytSide{display:flex;flex-direction:column;gap:8px;max-width:400px}
+.ytSideRow{display:flex;gap:8px}
+.ytSideRow .ytThumb{width:168px;flex:none;border-radius:8px}
+.ytSideRow .ytT{font-size:14px}
+.ytSideRow .ytS{font-size:12px}
+
+.histList{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-top:6px}
+.histItem{position:relative;padding:0;border:2px solid var(--line);border-radius:8px;background:#1a1722;cursor:pointer;aspect-ratio:16/9;overflow:hidden;color:#aaa;font-size:12px}
+.histItem img{width:100%;height:100%;display:block;object-fit:cover}
+.histItem span{position:absolute;left:3px;bottom:3px;background:#000b;color:#fff;font-size:11px;padding:0 4px;border-radius:4px}
+.histItem.on{border-color:var(--accent)}
+.histItem.fut{opacity:.55}

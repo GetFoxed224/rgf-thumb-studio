@@ -122,25 +122,46 @@ let photoBlob = null;
 const selLayer = () => S.layers.find(l => l.id === S.sel) || null;
 
 /* ---------- Undo / redo ---------- */
-const hist = { stack: [], i: -1 };
+const hist = { stack: [], th: [], i: -1 };
 const snap = () => JSON.stringify({ bg: S.bg, layers: S.layers }, (k, v) => (k[0] === '_' ? undefined : v));
 function commit() {
   const L = selLayer();
   if (L && L.type === 'text') { S.lastFont = L.font; S.lastStyle = clone(L.style); }
   const s = snap();
   if (hist.stack[hist.i] === s) return;
-  hist.stack = hist.stack.slice(0, hist.i + 1); hist.stack.push(s);
-  if (hist.stack.length > 120) hist.stack.shift();
+  hist.stack = hist.stack.slice(0, hist.i + 1); hist.th = hist.th.slice(0, hist.i + 1); hist.stack.push(s); hist.th.push(null);
+  if (hist.stack.length > 120) { hist.stack.shift(); hist.th.shift(); }
   hist.i = hist.stack.length - 1;
-  autosave(); renderLayers();
+  autosave(); renderLayers(); histThumbSoon();
 }
 function restoreSnap(s) {
   const o = JSON.parse(s); S.bg = o.bg; S.layers = o.layers;
   if (!selLayer()) S.sel = null;
   syncUI(); requestDraw(); autosave();
 }
-function undo() { if (hist.i > 0) { hist.i--; restoreSnap(hist.stack[hist.i]); } }
-function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; restoreSnap(hist.stack[hist.i]); } }
+function undo() { if (hist.i > 0) { hist.i--; restoreSnap(hist.stack[hist.i]); renderHist(); } }
+function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; restoreSnap(hist.stack[hist.i]); renderHist(); } }
+// History strip (Layers tab): a small picture of each step; tap one to jump back (or forward) to it.
+let histT = 0;
+function histThumbSoon() { clearTimeout(histT); histT = setTimeout(() => {
+  const i = hist.i; if (i < 0 || hist.th[i]) { renderHist(); return; }
+  const c = document.createElement('canvas'); c.width = 192; c.height = 108;
+  const keep = S.sel; S.sel = null;
+  try { render(c.getContext('2d'), 192 / W, false); hist.th[i] = c.toDataURL('image/jpeg', 0.6); } catch (e) {}
+  S.sel = keep; c.width = 0; requestDraw(); renderHist();
+}, 500); }
+function renderHist() {
+  const box = $('#histList'); if (!box) return; box.innerHTML = '';
+  const from = Math.max(0, hist.stack.length - 40);
+  for (let j = hist.stack.length - 1; j >= from; j--) {
+    const b = document.createElement('button'); b.className = 'histItem' + (j === hist.i ? ' on' : '') + (j > hist.i ? ' fut' : '');
+    b.title = j === hist.i ? 'Now' : j < hist.i ? (hist.i - j) + ' step(s) back' : (j - hist.i) + ' step(s) forward (redo)';
+    if (hist.th[j]) { const im = document.createElement('img'); im.src = hist.th[j]; im.alt = ''; b.append(im); } else b.textContent = '…';
+    const n = document.createElement('span'); n.textContent = j === hist.i ? 'Now' : (j < hist.i ? '−' + (hist.i - j) : '+' + (j - hist.i)); b.append(n);
+    b.onclick = () => { if (j === hist.i) return; const back = j < hist.i; hist.i = j; restoreSnap(hist.stack[j]); renderHist(); renderLayers(); toast(back ? 'Went back. Tap a lighter picture to go forward again.' : 'Went forward'); };
+    box.append(b);
+  }
+}
 let saveT;
 function autosave() {
   clearTimeout(saveT);
@@ -197,7 +218,38 @@ function layoutText(c, L) {
   return { g, w, h, cap };
 }
 
+// Bent text: the straight text (with every effect) is drawn once to a side canvas,
+// then laid onto a curve in thin strips. Kept until the text or its look changes, so dragging stays smooth.
+function drawTextArc(c, L) {
+  const k = RS, s = Math.sign(L.arc), th = Math.abs(L.arc) / 100 * Math.PI; // 100 = half circle
+  const key = JSON.stringify([L.text, L.font, L.size, L.bold, L.italic, L.upper, L.underline, L.letter, L.lineH, L.align, L.vertical, L.style, L.arc, k]);
+  let A = L._arc;
+  if (!A || A.key !== key || !(A.t instanceof HTMLCanvasElement)) {
+    const probe = document.createElement('canvas').getContext('2d');
+    const Lf = { ...L, arc: 0, x: 0, y: 0, rot: 0 }; drawText(probe, Lf);
+    const st = { ...BASE, ...L.style }, u = L.size / 100;
+    const m = st.shb * u + Math.abs(st.shx * u) + Math.abs(st.shy * u) + L.size * 0.1;
+    const tw = Lf._w + 2 * m, thh = Lf._h + 2 * m;
+    const t = document.createElement('canvas'); t.width = Math.ceil(tw * k); t.height = Math.ceil(thh * k);
+    const tx = t.getContext('2d'); const keepRS = RS; tx.setTransform(k, 0, 0, k, 0, 0);
+    drawText(tx, { ...Lf, x: tw / 2, y: thh / 2 }); RS = keepRS;
+    const R = Lf._w / th;
+    A = L._arc = { key, t, tw, thh, R, w0: Lf._w, h0: Lf._h };
+  }
+  const { t, tw, thh, R, w0, h0 } = A, half = (w0 / 2) / R, sag = R - R * Math.cos(half);
+  L._w = 2 * R * Math.sin(Math.min(half, Math.PI / 2)) + h0 * Math.sin(Math.min(half, Math.PI / 2)) * 0.9 + 10; L._h = h0 + sag;
+  c.save(); c.translate(L.x, L.y); c.rotate(rad(L.rot || 0)); c.translate(0, -s * sag / 2);
+  const strip = 2 / k;           // about 2 screen pixels per strip
+  for (let u0 = -tw / 2; u0 < tw / 2; u0 += strip) {
+    const uc = u0 + strip / 2, a = uc / R;
+    c.save(); c.translate(R * Math.sin(a), s * (R - R * Math.cos(a))); c.rotate(s * a);
+    c.drawImage(t, (u0 + tw / 2) * k, 0, strip * k + 1, t.height, -strip / 2, -thh / 2, strip + 1 / k, thh);
+    c.restore();
+  }
+  c.restore();
+}
 function drawText(c, L) {
+  if (L.arc && Math.abs(L.arc) >= 1 && !L.vertical) return drawTextArc(c, L);
   const st = { ...BASE, ...L.style }, F = fontInfo(L.font), sz = L.size, u = sz / 100;
   c.save();
   c.translate(L.x, L.y); c.rotate(rad(L.rot || 0));
@@ -263,6 +315,7 @@ function silhouetteOf(id, im, color) {
   return s;
 }
 // Defaults for image settings added later, so older designs still load the same.
+const TEXT_DEF = { arc: 0 };
 const IMG_DEF = { glow: 0, glowC: '#ffd23f', bright: 100, contrast: 100, sat: 100 };
 function drawImg(c, L) {
   const im = IMG.get(L.img);
@@ -517,6 +570,7 @@ function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } $('
 
 addEventListener('keydown', e => {
   const a = document.activeElement, typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['range', 'checkbox', 'color'].includes(a.type)) || a.tagName === 'SELECT');
+  if (!$('#ytModal').hidden) { if (e.key === 'Escape') $('#ytClose').click(); return; }
   if (!$('#cutModal').hidden || !$('#tagModal').hidden) { if (e.key === 'Escape') { closeCut(); $('#tagModal').hidden = true; } return; }
   if (e.ctrlKey || e.metaKey) {
     const k = e.key.toLowerCase();
@@ -566,7 +620,7 @@ const readVal = el => el.type === 'checkbox' ? el.checked : (el.type === 'range'
 function fieldOwner(el) { return el.closest('.needText') ? 'text' : el.closest('.needImage') ? 'image' : null; }
 function syncFields() {
   const L = selLayer();
-  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : IMG_DEF[el.dataset.k])); });
+  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : IMG_DEF[el.dataset.k] ?? TEXT_DEF[el.dataset.k])); });
   $$('[data-bg]').forEach(el => setVal(el, S.bg[el.dataset.bg]));
 }
 function syncUI() {
@@ -604,6 +658,7 @@ $$('[data-bg]').forEach(el => {
 });
 $$('[data-tg]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L[b.dataset.tg] = !L[b.dataset.tg]; commit(); syncUI(); requestDraw(); });
 $$('[data-al]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L.align = b.dataset.al; commit(); syncUI(); requestDraw(); });
+$('#bArc0').onclick = e => { e.preventDefault(); const L = selLayer(); if (L) { L.arc = 0; commit(); syncFields(); requestDraw(); } };
 $('#bRot0').onclick = e => { e.preventDefault(); const L = selLayer(); if (L) { L.rot = 0; commit(); syncFields(); requestDraw(); } };
 // Crop one side, keeping the rest of the picture where it is on the thumbnail.
 function cropCenter(L) {
@@ -984,7 +1039,9 @@ function encodeCanvas(cv) {
       const image = await sam.T.RawImage.read(url);
       const inputs = await sam.processor(image);
       let emb;
-      try { emb = await sam.model.get_image_embeddings(inputs); }
+      // Some graphics drivers return broken numbers (NaN) instead of failing; check, and redo on the CPU if so.
+      const broken = e => { const d = e && e.image_embeddings && e.image_embeddings.data; if (!d) return false; for (let i = 0; i < d.length; i += 1013) if (!Number.isFinite(d[i])) return true; return false; };
+      try { emb = await sam.model.get_image_embeddings(inputs); if (sam.device === 'webgpu' && broken(emb)) throw new Error('graphics card gave broken numbers'); }
       catch (e) {
         if (sam.device !== 'webgpu') throw e;
         console.warn('WebGPU run failed, retrying on CPU', e); samForceWasm = true; samP = null; sam = await getSam();
@@ -1419,7 +1476,30 @@ function photoCutCanvas(im) {
   }
   return { c, k };
 }
-function openCutFromPhoto(p) {
+// Main subject: try a spread of spots, score each guess (a solid thing near the middle, not the background,
+// not a speck), and keep the best spot as a "+ Add" tap.
+async function findSubject(tok) {
+  if (tok !== Cut.token || !Cut.emb) return;
+  const w = Cut.src.width, h = Cut.src.height, spots = [];
+  for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.35], [0.5, 0.65], [0.32, 0.5], [0.68, 0.5]]) spots.push({ x: w * fx, y: h * fy, l: 1 });
+  let best = null;
+  for (const p of spots) {
+    const c = await samRun([p]); if (tok !== Cut.token) return;
+    for (const m of c) {
+      if (!m.a) continue;
+      const share = m.a / (m.w * m.h), [x0, y0, x1, y1] = m.b;
+      const edges = (x0 <= 2) + (y0 <= 2) + (x1 >= m.w - 3) + (y1 >= m.h - 3);
+      if (share < 0.02 || share > 0.75 || edges >= 2) continue;
+      const cx = (x0 + x1) / 2 / m.w - 0.5, cy = (y0 + y1) / 2 / m.h - 0.5;
+      const sc = m.s * Math.sqrt(share) * (1 - Math.min(0.8, Math.hypot(cx, cy) * 1.4)) * (edges ? 0.6 : 1);
+      if (!best || sc > best.sc) best = { sc, p };
+    }
+  }
+  if (tok !== Cut.token) return;
+  if (!best) { cutStatus('Could not spot one main subject. Tap it, or draw a Box round it.'); return; }
+  Cut.pts.push(best.p); Cut.hist.push({ t: 'pt' }); await queueDecode();
+}
+function openCutFromPhoto(p, whole) {
   const im = IMG.get(S.bg.img); if (!im) { toast('Open a photo first'); return; }
   const { c, k } = photoCutCanvas(im);
   let pt = null;
@@ -1428,7 +1508,9 @@ function openCutFromPhoto(p) {
     if (ix >= 0 && iy >= 0 && ix < c.width && iy < c.height) pt = { x: ix, y: iy };
   }
   if (navigator.vibrate) navigator.vibrate(20);
-  openCut(c, pt, { im, rot: S.bg.rot || 0 }, ANDROID ? null : photoKey());
+  const pr = openCut(c, pt, { im, rot: S.bg.rot || 0 }, ANDROID ? null : photoKey());
+  if (whole) { const tok = Cut.token; cutStatus('Looking for the main subject…'); pr.then(() => findSubject(tok)); }
+  return pr;
 }
 $('#bCutPhoto').onclick = () => openCutFromPhoto(null);
 $('#fCutSrc').onchange = async e => {
@@ -1510,6 +1592,43 @@ $('#bExport').onclick = async () => {
   if (IOS) { if (!(await shareOrDownload(blob, name))) toast('Saved to Files (Downloads).'); }
   else download(blob, name);
 };
+// YouTube preview: your thumbnail beside blank ones, at the sizes YouTube really shows it.
+function ytCard(src, title, sub, ava, cls) {
+  const d = document.createElement('div'); d.className = cls || '';
+  const th = document.createElement('div'); th.className = 'ytThumb';
+  if (src) { const i = document.createElement('img'); i.src = src; i.alt = ''; th.append(i); }
+  const du = document.createElement('span'); du.className = 'ytDur'; du.textContent = src ? '12:34' : '8:02'; th.append(du);
+  const meta = document.createElement('div'); meta.className = 'ytMeta';
+  const tx = document.createElement('div'); const t = document.createElement('div'); t.className = 'ytT'; t.textContent = title;
+  const s = document.createElement('div'); s.className = 'ytS'; s.textContent = sub; tx.append(t, s);
+  if (ava !== false) { const a = document.createElement('div'); a.className = 'ytAva'; if (ava) a.style.backgroundImage = 'url(' + ava + ')'; meta.append(a); }
+  meta.append(tx); d.append(th, meta); return d;
+}
+let ytSrc = null;
+function ytFill() {
+  const title = $('#ytTitle').value.trim() || 'Your video title goes here';
+  const avaItem = LIB.find(i => i.id === 'lib:brand-retrogodfox-round') || LIB.find(i => i.id === 'lib:brand-retrogodfox');
+  const ava = avaItem ? IMG.get(avaItem.id)?.src : '';
+  const sub = 'RetroGodFox · 12K views · 2 hours ago', fake = 'Another channel · 98K views · 3 days ago';
+  const home = $('#ytHome'); home.innerHTML = '';
+  for (let i = 0; i < 6; i++) home.append(i === 1 ? ytCard(ytSrc, title, sub, ava) : ytCard(null, 'Another video title that is quite long', fake, '', 'ytFake'));
+  const ph = $('#ytPhone'); ph.innerHTML = ''; ph.append(ytCard(ytSrc, title, sub, ava));
+  const sd = $('#ytSide'); sd.innerHTML = '';
+  for (let i = 0; i < 4; i++) { const c = i === 1 ? ytCard(ytSrc, title, 'RetroGodFox · 12K views', false) : ytCard(null, 'Another video title', 'Channel', false, 'ytFake'); c.classList.add('ytSideRow'); sd.append(c); }
+}
+$('#bYtPrev').onclick = async () => {
+  const keep = S.sel; S.sel = null;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; render(c.getContext('2d'), 1, false);
+  S.sel = keep; requestDraw();
+  ytSrc = c.toDataURL('image/jpeg', 0.9); c.width = 0;
+  try { $('#ytTitle').value = localStorage.getItem('rgfYtTitle') || ''; $('#ytLight').checked = localStorage.getItem('rgfYtLight') === '1'; } catch (e) {}
+  $('#ytWrap').classList.toggle('light', $('#ytLight').checked);
+  ytFill(); $('#ytModal').hidden = false;
+};
+$('#ytTitle').oninput = () => { try { localStorage.setItem('rgfYtTitle', $('#ytTitle').value); } catch (e) {} ytFill(); };
+$('#ytLight').onchange = () => { $('#ytWrap').classList.toggle('light', $('#ytLight').checked); try { localStorage.setItem('rgfYtLight', $('#ytLight').checked ? '1' : '0'); } catch (e) {} };
+$('#ytClose').onclick = () => { $('#ytModal').hidden = true; ytSrc = null; };
+$('#ytModal').onclick = e => { if (e.target.id === 'ytModal') $('#ytClose').click(); };
 $('#bExportTop').onclick = () => { openTab('save'); $('#bExport').click(); };
 $('#bShare').onclick = async () => {
   select(null); const { blob, name } = await makeExport();
@@ -1605,6 +1724,7 @@ const appReady = (async function init() {
 /* ---------- Android app hooks ---------- */
 // Back button: close an open window first.
 window.rgfBack = () => {
+  if (!$('#ytModal').hidden) { $('#ytClose').click(); return true; }
   for (const id of ['#cutModal', '#tagModal']) if (!$(id).hidden) { if (id === '#cutModal') closeCut(); else $(id).hidden = true; return true; }
   if (S.moveBg) { $('#bMoveBg').click(); return true; }
   if (S.sel) { select(null); requestDraw(); return true; }
@@ -1616,3 +1736,7 @@ window.rgfShared = async url => {
   try { const r = await fetch(url); await setPhoto(await r.blob()); openTab('photo'); } catch (e) { toast('That picture could not be opened.'); }
   if (window.RGFAndroid) RGFAndroid.sharedDone();
 };
+
+// One tap: find the main subject of the whole photo. Opens the cut-out window with it already picked,
+// so you can check it, fix it, then "Save + put on thumbnail".
+$('#bSubject').onclick = () => { if (!S.bg.img) { toast('Open a photo first'); return; } openCutFromPhoto(null, true); };
