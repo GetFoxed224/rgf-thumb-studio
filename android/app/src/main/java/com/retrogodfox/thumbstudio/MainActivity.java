@@ -143,9 +143,10 @@ public class MainActivity extends Activity {
                     String[] types = params.getAcceptTypes();
                     String t = types != null && types.length > 0 && types[0] != null && !types[0].isEmpty() ? types[0] : "*/*";
                     // The web app asks for e.g. "image/*" or ".json"; Android wants a mime type.
-                    if (t.startsWith(".")) t = t.equals(".json") ? "application/json" : "*/*";
+                    // Only pictures are filtered: many devices don't label .json (backups) or font files
+                    // correctly, and the picker then hides them all. The web app checks what you pick.
                     if (t.contains(",")) t = t.split(",")[0].trim();
-                    if (t.startsWith(".")) t = "*/*";
+                    if (!t.startsWith("image/")) t = "*/*";
                     i.setType(t);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     startActivityForResult(i, PICK);
