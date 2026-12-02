@@ -231,6 +231,8 @@ function silhouetteOf(id, im, color) {
   }
   return s;
 }
+// Defaults for image settings added later, so older designs still load the same.
+const IMG_DEF = { glow: 0, glowC: '#ffd23f', bright: 100, contrast: 100, sat: 100 };
 function drawImg(c, L) {
   const im = IMG.get(L.img);
   const iw = im ? im.naturalWidth : 200, ih = im ? im.naturalHeight : 200;
@@ -244,12 +246,23 @@ function drawImg(c, L) {
   if (!im) { c.fillStyle = '#555'; c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = '#fff'; c.font = '20px system-ui'; c.textAlign = 'center'; c.fillText('missing image', 0, 0); c.restore(); return; }
   let sh = L.shadow > 0;
   const doSh = () => { if (sh) { setShadow(c, '#000000', 0.75, L.shadow, 0, L.shadow * 0.35); sh = false; } else noShadow(c); };
+  // Coloured glow around the sticker (drawn first so the edge and picture sit on top).
+  if (L.glow > 0) {
+    const gc = L.glowC || IMG_DEF.glowC, gs = silhouetteOf(L.img, im, gc), kg = gs.width / iw;
+    setShadow(c, gc, 1, L.glow * 1.6, 0, 0);
+    for (let i = 0; i < 2; i++) c.drawImage(gs, sx * kg, sy * kg, sw * kg, sh2 * kg, -w / 2 - ol, -h / 2 - ol, w + 2 * ol, h + 2 * ol);
+    noShadow(c);
+  }
   if (ol > 0) {
     const sil = silhouetteOf(L.img, im, L.outlineC || '#ffffff'), n = 24;
     const ks = sil.width / iw;
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; doSh(); c.drawImage(sil, sx * ks, sy * ks, sw * ks, sh2 * ks, -w / 2 + Math.cos(a) * ol, -h / 2 + Math.sin(a) * ol, w, h); }
   }
+  // Light / contrast / colour of the sticker, to match it to the photo behind.
+  const br = L.bright ?? 100, ctr = L.contrast ?? 100, sat = L.sat ?? 100;
+  if (CANVAS_FILTER && (br != 100 || ctr != 100 || sat != 100)) c.filter = `brightness(${br}%) contrast(${ctr}%) saturate(${sat}%)`;
   doSh(); c.drawImage(im, sx, sy, sw, sh2, -w / 2, -h / 2, w, h);
+  c.filter = 'none';
   c.restore();
 }
 
@@ -486,6 +499,13 @@ addEventListener('keydown', e => {
   const L = selLayer(); if (!L) return;
   const st = e.shiftKey ? 10 : 1;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delSel(); }
+  else if (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}') {
+    // ] forward one, [ back one; with Shift: all the way.
+    e.preventDefault(); const i = S.layers.indexOf(L), n = S.layers.length, up = e.key === ']' || e.key === '}', all = e.key === '{' || e.key === '}';
+    const j = up ? (all ? n - 1 : Math.min(n - 1, i + 1)) : (all ? 0 : Math.max(0, i - 1));
+    if (j === i) { toast(up ? 'Already at the front' : 'Already at the back'); return; }
+    S.layers.splice(i, 1); S.layers.splice(j, 0, L); commit(); syncUI(); requestDraw(); toast(up ? (all ? 'Brought to front' : 'Forward one') : (all ? 'Sent to back' : 'Back one'));
+  }
   else if (e.key.startsWith('Arrow')) {
     e.preventDefault();
     if (e.key === 'ArrowLeft') L.x -= st; if (e.key === 'ArrowRight') L.x += st; if (e.key === 'ArrowUp') L.y -= st; if (e.key === 'ArrowDown') L.y += st;
@@ -515,7 +535,7 @@ const readVal = el => el.type === 'checkbox' ? el.checked : (el.type === 'range'
 function fieldOwner(el) { return el.closest('.needText') ? 'text' : el.closest('.needImage') ? 'image' : null; }
 function syncFields() {
   const L = selLayer();
-  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : undefined)); });
+  $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : IMG_DEF[el.dataset.k])); });
   $$('[data-bg]').forEach(el => setVal(el, S.bg[el.dataset.bg]));
 }
 function syncUI() {
@@ -573,6 +593,16 @@ $('#bCropReset').onclick = () => {
   for (const k of ['cropL', 'cropR', 'cropT', 'cropB']) setCrop(L, k, 0);
   commit(); syncFields(); requestDraw();
 };
+$('#bImgAdjReset').onclick = () => {
+  const L = selLayer(); if (!L || L.type !== 'image') return;
+  L.bright = L.contrast = L.sat = 100; commit(); syncFields(); requestDraw();
+};
+// Quick glow colours (tap one: sets the colour and turns the glow on if it was off).
+for (const col of ['#ffd23f', '#ff8a1f', '#ff3b3b', '#ff4fd8', '#8a5cff', '#2ad4ff', '#38e07b', '#ffffff']) {
+  const b = document.createElement('button'); b.className = 'sw'; b.style.background = col; b.title = 'Glow ' + col;
+  b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'image') return; L.glowC = col; if (!(L.glow > 0)) L.glow = 25; commit(); syncFields(); requestDraw(); };
+  $('#glowSw').append(b);
+}
 $('#bFlip').onclick =() => { const L = selLayer(); if (L && L.type === 'image') { L.flip = !L.flip; commit(); requestDraw(); } };
 
 function addText() {

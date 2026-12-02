@@ -162,3 +162,6 @@ summary{cursor:pointer;font-weight:700;padding:6px 0}
   .tabs button{padding:8px 6px;font-size:12.5px}
   .tab{padding:10px 10px 40px;min-height:0}
 }
+.glowSw{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}
+.glowSw .sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.glowSw .sw:hover{border-color:#fff}
