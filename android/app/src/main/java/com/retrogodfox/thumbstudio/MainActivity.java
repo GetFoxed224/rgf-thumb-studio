@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     boolean pageReady;
     SamNative sam;
     volatile Map<String, Object[]> samOut;
+    SecondScreen second;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -141,6 +142,8 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
 
+        second = new SecondScreen(this, () -> js("window.rgf2nd && rgf2nd()"));
+
         takeShared(getIntent());
         if (saved != null) web.restoreState(saved);
         else web.loadUrl(START);
@@ -198,6 +201,22 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
+    }
+
+    @Override
+    protected void onStart() { super.onStart(); if (second != null) second.start(); }
+
+    // Leaving the app hands the other screen back, so it never sits over another app.
+    @Override
+    protected void onStop() { super.onStop(); if (second != null) second.stop(); }
+
+    @Override
+    protected void onDestroy() { if (second != null) second.release(); super.onDestroy(); }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (second != null) { second.refresh(); js("window.rgf2nd && rgf2nd()"); }
     }
 
     @Override
@@ -310,5 +329,20 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void samFree() { samOut = null; }
+
+        /** Second screen: 0 = none, 1 = there but switched off, 2 = showing the thumbnail. */
+        @JavascriptInterface
+        public int screen2() {
+            if (second == null || !second.available()) return 0;
+            return second.showing() ? 2 : 1;
+        }
+
+        @JavascriptInterface
+        public void screen2On(boolean on) {
+            runOnUiThread(() -> { second.setWanted(on); js("window.rgf2nd && rgf2nd()"); });
+        }
+
+        @JavascriptInterface
+        public void screen2Frame(String b64) { if (second != null) second.frame(b64); }
     }
 }

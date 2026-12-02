@@ -444,6 +444,7 @@ function requestDraw() {
     rafP = false; render(ctx, CK, true);
     clearTimeout(miniT);
     miniT = setTimeout(() => { if (mini.offsetParent) { render(mctx, mini.width / W, false); RS = CK; } }, 150);
+    push2nd();
   });
 }
 function sizeCanvas() {
@@ -1559,6 +1560,37 @@ function renderLayers() {
 /* ---------- Save: export, templates, backup ---------- */
 // Inside the Android app: files go to the phone's Gallery / Downloads through the app.
 const ANDROID = !!window.RGFAndroid;
+// Dual-screen handhelds (Retroid Pocket Duo, AYN Thor): the other screen shows a live, clean copy.
+// While you drag it updates about 4 times a second at 960 wide, then sends a sharp 1280 copy once you stop.
+var s2State = 0, s2Fast = 0, s2Sharp = 0, s2Last = 0;
+function send2nd(w) {
+  if (!ANDROID || s2State !== 2) return;
+  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * H / W);
+  render(c.getContext('2d'), w / W, false); RS = CK;
+  try { RGFAndroid.screen2Frame(c.toDataURL('image/jpeg', 0.88).split(',')[1]); } catch (e) {}
+  c.width = 0; s2Last = performance.now();
+}
+function push2nd() {
+  if (s2State !== 2) return;
+  clearTimeout(s2Sharp); s2Sharp = setTimeout(() => send2nd(1280), 400);
+  if (!s2Fast) s2Fast = setTimeout(() => { s2Fast = 0; send2nd(960); }, Math.max(0, 250 - (performance.now() - s2Last)));
+}
+window.rgf2nd = () => {
+  if (!ANDROID || !RGFAndroid.screen2) return;
+  const was = s2State; s2State = RGFAndroid.screen2();
+  const b = $('#b2nd'); b.hidden = !s2State; b.classList.toggle('on', s2State === 2);
+  if (s2State === 2 && was !== 2) { clearTimeout(s2Sharp); s2Sharp = setTimeout(() => send2nd(1280), 50); }
+};
+$('#b2nd').onclick = () => {
+  const on = s2State !== 2;
+  try { localStorage.rgf2ndOff = on ? '' : '1'; } catch (e) {}
+  RGFAndroid.screen2On(on);
+  toast(on ? 'Thumbnail is on the second screen.' : 'Second screen handed back.');
+};
+if (ANDROID && RGFAndroid.screen2) {
+  let off = false; try { off = localStorage.rgf2ndOff === '1'; } catch (e) {}
+  if (off) RGFAndroid.screen2On(false); else setTimeout(rgf2nd, 0);
+}
 const blobB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 function download(blob, name) {
   if (ANDROID) {
