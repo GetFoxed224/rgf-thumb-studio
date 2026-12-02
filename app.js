@@ -21,7 +21,17 @@ const FONTS = [
   { f: 'Kanit', w: 800, b: 900, i: 1 }, { f: 'Barlow Condensed', w: 700, b: 900, i: 1 }, { f: 'Oswald', w: 500, b: 700 },
   { f: 'Teko', w: 500, b: 700 }, { f: 'Chakra Petch', w: 700, i: 1 }, { f: 'Fredoka', w: 500, b: 700 },
   { f: 'Staatliches', w: 400 }, { f: 'Squada One', w: 400 }, { f: 'Alfa Slab One', w: 400 }, { f: 'Righteous', w: 400 },
-  { f: 'Permanent Marker', w: 400 }, { f: 'Press Start 2P', w: 400 }
+  { f: 'Permanent Marker', w: 400 }, { f: 'Press Start 2P', w: 400 },
+  // Added 2026-12: more thumbnail styles (blocky, gaming, retro, scary, handwritten)
+  { f: 'Rubik Mono One', w: 400 }, { f: 'Dela Gothic One', w: 400 }, { f: 'Sigmar One', w: 400 }, { f: 'Ultra', w: 400 },
+  { f: 'Rammetto One', w: 400 }, { f: 'Paytone One', w: 400 }, { f: 'Carter One', w: 400 }, { f: 'Changa One', w: 400 },
+  { f: 'Racing Sans One', w: 400 }, { f: 'Knewave', w: 400 }, { f: 'Shrikhand', w: 400 }, { f: 'Bowlby One', w: 400 },
+  { f: 'Fjalla One', w: 400 }, { f: 'Days One', w: 400 }, { f: 'Audiowide', w: 400 }, { f: 'Orbitron', w: 900 },
+  { f: 'Exo 2', w: 800, b: 900, i: 1 }, { f: 'Saira Condensed', w: 800, b: 900 }, { f: 'Rajdhani', w: 700 },
+  { f: 'Bungee Inline', w: 400 }, { f: 'Bungee Shade', w: 400 }, { f: 'Monoton', w: 400 },
+  { f: 'Silkscreen', w: 700 }, { f: 'Pixelify Sans', w: 700 }, { f: 'VT323', w: 400 },
+  { f: 'Creepster', w: 400 }, { f: 'Nosifer', w: 400 }, { f: 'Rubik Glitch', w: 400 },
+  { f: 'Lobster', w: 400 }, { f: 'Pacifico', w: 400 }, { f: 'Rock Salt', w: 400 }, { f: 'Graduate', w: 400 }
 ];
 const fontInfo = n => FONTS.find(x => x.f === n) || { f: n, w: 400 };
 
@@ -48,7 +58,28 @@ const PRESETS = [
   P('White on Black', { fill: '#ffffff', s1w: 0, box: true, bc: '#000000', bpad: 0.22, brad: 0.06 }),
   P('News Green', { fill: '#22e04b', s1c: '#000000', s1w: 0.08, sho: 0.7, shb: 10, shy: 4 }),
   P('Orange Blast', { fill: '#ffb000', grad: true, fill2: '#ff5a00', s1c: '#ffffff', s1w: 0.06, s2c: '#000000', s2w: 0.04, dc: '#000000', dw: 4, da: 45 }),
-  P('Purple Box', { fill: '#ffffff', s1w: 0, box: true, bc: '#7b2cff', bpad: 0.22, brad: 0.14, sho: 0.5, shb: 14, shy: 6 })
+  P('Purple Box', { fill: '#ffffff', s1w: 0, box: true, bc: '#7b2cff', bpad: 0.22, brad: 0.14, sho: 0.5, shb: 14, shy: 6 }),
+  // Added 2026-12: more colour packs
+  P('Gamer RGB', { fill: '#00f0ff', grad: true, fill2: '#ff00d4', gradAng: 0, s1c: '#0b0020', s1w: 0.07, shc: '#8a00ff', sho: 0.8, shb: 30 }),
+  P('Gold Chrome', { fill: '#fff6c2', grad: true, fill2: '#b8860b', s1c: '#3a2500', s1w: 0.05, s2c: '#ffffff', s2w: 0.04, dc: '#4a3000', dw: 5, da: 60 }),
+  P('Silver', { fill: '#ffffff', grad: true, fill2: '#9aa4b1', s1c: '#1d2330', s1w: 0.06, s2c: '#ffffff', s2w: 0.035, sho: 0.6, shb: 16, shy: 6 }),
+  P('Lava', { fill: '#ffd000', grad: true, fill2: '#c00000', s1c: '#200000', s1w: 0.08, shc: '#ff3000', sho: 0.7, shb: 28 }),
+  P('Ocean', { fill: '#7ef9ff', grad: true, fill2: '#0047ab', s1c: '#001433', s1w: 0.07, sho: 0.6, shb: 18, shy: 6 }),
+  P('Sunset', { fill: '#ffde59', grad: true, fill2: '#ff3c8e', s1c: '#2b0030', s1w: 0.07, s2c: '#ffffff', s2w: 0.035 }),
+  P('Matrix', { fill: '#39ff14', s1w: 0, box: true, bc: '#000000', bpad: 0.2, brad: 0.04, shc: '#39ff14', sho: 0.9, shb: 18 }),
+  P('Red Outline', { fill: '#ffffff', s1c: '#e60012', s1w: 0.09, s2c: '#000000', s2w: 0.03, sho: 0.5, shb: 12, shy: 6 }),
+  P('Blue Outline', { fill: '#ffffff', s1c: '#0070d1', s1w: 0.09, s2c: '#000000', s2w: 0.03, sho: 0.5, shb: 12, shy: 6 }),
+  P('Green Box', { fill: '#ffffff', s1w: 0, box: true, bc: '#107c10', bpad: 0.22, brad: 0.1, sho: 0.5, shb: 14, shy: 6 }),
+  P('Arcade', { fill: '#ffe600', s1c: '#ff00a8', s1w: 0.06, dc: '#2b00ff', dw: 8, da: 45 }),
+  P('Candy', { fill: '#ffd1f0', grad: true, fill2: '#a0e7ff', s1c: '#ffffff', s1w: 0.07, s2c: '#ff4fa3', s2w: 0.04 }),
+  P('Blood Red', { fill: '#ff1a1a', grad: true, fill2: '#5c0000', s1c: '#000000', s1w: 0.07, sho: 0.8, shb: 20, shy: 8 }),
+  P('Mint', { fill: '#b9ffdf', grad: true, fill2: '#00c27a', s1c: '#00331f', s1w: 0.07 }),
+  P('Ghost Glow', { fill: '#ffffff', s1w: 0, shc: '#bfe9ff', sho: 1, shb: 45 }),
+  P('Warning', { fill: '#000000', s1w: 0, box: true, bc: '#ffd400', bpad: 0.2, brad: 0.02, bskew: -10, sho: 0.5, shb: 12, shy: 5 }),
+  P('Electric', { fill: '#ffffff', s1c: '#7a3cff', s1w: 0.05, shc: '#00d0ff', sho: 1, shb: 38 }),
+  P('Black Bold', { fill: '#111111', s1c: '#ffffff', s1w: 0.09, sho: 0.5, shb: 16, shy: 6 }),
+  P('Ruby Box', { fill: '#ffe9ee', s1w: 0, box: true, bc: '#b3003c', bpad: 0.22, brad: 0.3, sho: 0.5, shb: 14, shy: 6 }),
+  P('Banana', { fill: '#fff27a', grad: true, fill2: '#ffc400', s1c: '#3b2a00', s1w: 0.08, dc: '#3b2a00', dw: 4, da: 50 })
 ];
 
 /* ---------- Storage (IndexedDB, on this device only) ---------- */
@@ -708,6 +739,7 @@ async function setPhoto(file) {
     const id = 'photo:' + uid(); IMG.set(id, await blobImg(blob));
     photoBlob = blob; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
     toast('Photo in. Hold on an object to cut it out.');
+    setTimeout(preEncodePhoto, 600);
   } catch (e) { toast('That picture could not be opened.'); }
 }
 $('#fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(f); };
@@ -717,7 +749,7 @@ $('#bBlank').onclick = () => {
   toast('Photo removed. Your cut-outs and text stay. Undo brings it back.');
 };
 $('#bFill').onclick = () => { fitBg('fill'); commit(); syncFields(); requestDraw(); };
-const turnBg = d => { S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); };
+const turnBg = d => { S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); clearTimeout(turnBg.t); turnBg.t = setTimeout(preEncodePhoto, 1500); };
 $('#bTurnL').onclick = () => turnBg(-90);
 $('#bTurnR').onclick = () => turnBg(90);
 $('#bTurn0').onclick = e => { e.preventDefault(); turnBg(null); };
@@ -757,9 +789,9 @@ function renderLib() {
   if (!list.length) { const n = document.createElement('p'); n.className = 'note'; n.textContent = LIB.length ? 'Nothing matches.' : 'Your library is empty. Add logos, or hold on a photo to cut something out.'; grid.append(n); }
 }
 $('#libSearch').oninput = renderLib;
-function addImageLayer(it) {
+function addImageLayer(it, share) {
   const im = IMG.get(it.id); if (!im) return;
-  const s = Math.min(W * 0.35 / im.naturalWidth, H * 0.45 / im.naturalHeight);
+  const s = share ? Math.min(W * share / im.naturalWidth, H * share / im.naturalHeight) : Math.min(W * 0.35 / im.naturalWidth, H * 0.45 / im.naturalHeight);
   const L = { id: uid(), type: 'image', img: it.id, name: it.name, x: W / 2, y: H / 2, scale: +s.toFixed(4), rot: 0, opacity: 1, outline: 0, outlineC: '#ffffff', shadow: 0, flip: false };
   S.layers.push(L); select(L.id); commit(); toast('Added. Drag it into place.');
 }
@@ -771,6 +803,20 @@ $('#fLogo').onchange = async e => {
     catch (err) { toast('Skipped ' + f.name); }
   }
   toast('Added to library');
+};
+// A second (third…) photo on top of the background: goes in the library tagged "photo" so it survives a reload,
+// then lands on the canvas as a layer you can move, size, crop, glow and order like any sticker.
+$('#fOverlay').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  for (const f of files) {
+    try {
+      const png = f.type === 'image/png' || f.type === 'image/webp' || f.type === 'image/gif';
+      const blob = await shrink(f, LOWMEM ? 1920 : 2560, png ? 'image/png' : 'image/jpeg', 0.92);
+      const it = await addLibItem(blob, f.name.replace(/\.[^.]+$/, '').slice(0, 40), ['photo']);
+      addImageLayer(it, 0.5);
+    } catch (err) { toast('Could not open ' + f.name); }
+  }
+  toast('Photo added on top. Drag, pinch or use the Library tab sliders to crop it.');
 };
 function openTagEditor(it) {
   editItem = it; $('#tagImg').src = IMG.get(it.id)?.src || ''; $('#tagName').value = it.name; $('#tagTags').value = (it.tags || []).join(', ');
@@ -917,24 +963,49 @@ async function samEncode(tok) {
     try { return await samEncodeNative(tok); }
     catch (e) { console.warn('native cut-out failed, using the web version', e); nativeSam = false; }
   }
-  let sam = await getSam();
-  const blob = await new Promise(r => Cut.src.toBlob(r, 'image/png'));
-  const url = URL.createObjectURL(blob);
-  try {
-    const image = await sam.T.RawImage.read(url);
-    if (tok !== Cut.token) return;
-    cutStatus('Looking at the picture…');
-    const inputs = await sam.processor(image);
-    let emb;
-    try { emb = await sam.model.get_image_embeddings(inputs); }
-    catch (e) {
-      if (sam.device !== 'webgpu') throw e;
-      console.warn('WebGPU run failed, retrying on CPU', e); samForceWasm = true; samP = null; sam = await getSam();
-      emb = await sam.model.get_image_embeddings(inputs);
-    }
-    if (tok !== Cut.token) return;
-    Cut.inputs = inputs; Cut.emb = emb;
-  } finally { URL.revokeObjectURL(url); }
+  // Same photo as last time (or read ahead in the background)? Then it is ready straight away.
+  const key = Cut.embKey;
+  if (key && embCache && embCache.key === key) { const r = await embCache.p.catch(() => null); if (r) { if (tok !== Cut.token) return; Cut.inputs = r.inputs; Cut.emb = r.emb; return; } }
+  cutStatus('Looking at the picture…');
+  const p = encodeCanvas(Cut.src);
+  if (key) embCache = { key, p };
+  const r = await p; if (tok !== Cut.token) return;
+  Cut.inputs = r.inputs; Cut.emb = r.emb;
+  try { localStorage.setItem('rgfCutUsed', '1'); } catch (e) {}
+}
+// Web version of "look at the whole picture" (the slow half). One at a time.
+let embCache = null, encChain = Promise.resolve();
+function encodeCanvas(cv) {
+  const run = async () => {
+    let sam = await getSam();
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    const url = URL.createObjectURL(blob);
+    try {
+      const image = await sam.T.RawImage.read(url);
+      const inputs = await sam.processor(image);
+      let emb;
+      try { emb = await sam.model.get_image_embeddings(inputs); }
+      catch (e) {
+        if (sam.device !== 'webgpu') throw e;
+        console.warn('WebGPU run failed, retrying on CPU', e); samForceWasm = true; samP = null; sam = await getSam();
+        emb = await sam.model.get_image_embeddings(inputs);
+      }
+      return { inputs, emb };
+    } finally { URL.revokeObjectURL(url); }
+  };
+  const p = encChain.then(run, run); encChain = p.catch(() => {}); return p;
+}
+const photoKey = () => S.bg.img ? S.bg.img + '|' + (S.bg.rot || 0) : null;
+// On PC (plenty of memory), once you have used the cut-out tool, each new photo is read ahead quietly,
+// so press-and-hold is ready the moment it opens.
+function preEncodePhoto() {
+  if (LOWMEM || ANDROID) return;
+  let used = false; try { used = localStorage.getItem('rgfCutUsed') === '1'; } catch (e) {}
+  const key = photoKey(); if (!used || !key || (embCache && embCache.key === key)) return;
+  const im = IMG.get(S.bg.img); if (!im) return;
+  const c = photoCutCanvas(im).c;
+  embCache = { key, p: encodeCanvas(c) };
+  embCache.p.catch(() => { if (embCache && embCache.key === key) embCache = null; });
 }
 // Runs the model for a set of taps. Returns its 3 guesses (small part, middle, whole thing) with score, area and bounds.
 let samRunId = 0;
@@ -1134,6 +1205,10 @@ function drawCut() {
     const o = objectCanvas();
     x.save(); x.shadowColor = '#ffffff'; x.shadowBlur = Math.max(6, c.width / 150); x.drawImage(o, 0, 0); x.drawImage(o, 0, 0); x.restore();
   }
+  // Mouse hover preview (PC): what a click here would pick, shown in light blue.
+  if (Cut.prev && Cut.prev.cv && Cut.mode === 'add' && Cut.hover && !Cut.drag) {
+    x.save(); x.globalAlpha = 0.45; x.drawImage(Cut.prev.cv, 0, 0, c.width, c.height); x.restore();
+  }
   const lw = Math.max(2, c.width / 400);
   const dashRect = (r, col) => { x.save(); x.setLineDash([lw * 4, lw * 3]); x.lineWidth = lw; x.strokeStyle = col; x.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); x.restore(); };
   if (Cut.rect) dashRect(Cut.rect, '#ffd23f');
@@ -1149,8 +1224,9 @@ function drawCut() {
 }
 let cutRaf = 0;
 function drawCutSoon() { if (!cutRaf) cutRaf = requestAnimationFrame(() => { cutRaf = 0; drawCut(); }); }
+const isTouchDev = () => matchMedia('(pointer: coarse)').matches;
 const CUT_HINT = {
-  add: 'Tap the object. Tap more spots to add missing parts.',
+  add: isTouchDev() ? 'Tap the object. Tap more spots to add missing parts.' : 'Point at the object: blue shows what a click will pick. Click to take it; click more spots to add parts.',
   sub: 'Tap parts you do not want.',
   box: 'Drag a box around the whole object.',
   paint: 'Start on the part you want and brush over it. It only takes that colour, so it stops at the edge.',
@@ -1173,6 +1249,27 @@ async function runDecode(tok) {
     cutStatus(!Cut.box ? 'Nothing found there. Tap the middle of the object or draw a box.' : weak ? 'Not sure what is in that box. Tap the object with + Add, try Bigger/Smaller, or fix it with Paint/Erase.' : 'Happy? Save it. Not right? Try Bigger/Smaller, + Add / − Remove taps, or Paint/Erase.');
   } catch (e) { console.error(e); cutStatus('Cut-out failed: ' + (e.message || e)); }
 }
+// PC only: as the mouse rests over the picture, quietly work out what a click there would select.
+let hoverT = 0, hoverGen = 0;
+function hoverPreview(p) {
+  clearTimeout(hoverT);
+  if (!Cut.emb || Cut.mode !== 'add' || isTouch) return;
+  hoverT = setTimeout(() => {
+    const g = ++hoverGen, tok = Cut.token;
+    decodeQ = decodeQ.then(async () => {
+      if (g !== hoverGen || tok !== Cut.token || !Cut.hover) return;
+      try {
+        const prompts = [...(Cut.rectPt ? [Cut.rectPt] : []), ...Cut.pts, { x: p.x, y: p.y, l: 1 }];
+        const c = await samRun(prompts); if (g !== hoverGen || tok !== Cut.token) return;
+        const m = c[autoPick(c, Cut.rect)]; if (!m || !m.a) { Cut.prev = null; drawCutSoon(); return; }
+        const t = (Cut.prev && Cut.prev.cv) || document.createElement('canvas'); t.width = m.w; t.height = m.h;
+        const tx = t.getContext('2d'), id = tx.createImageData(m.w, m.h);
+        for (let i = 0; i < m.data.length; i++) if (m.data[i]) { const o = i * 4; id.data[o] = 60; id.data[o + 1] = 170; id.data[o + 2] = 255; id.data[o + 3] = 255; }
+        tx.putImageData(id, 0, 0); Cut.prev = { cv: t }; drawCutSoon();
+      } catch (e) { /* preview only: ignore */ }
+    });
+  }, 70);
+}
 function cutSize(dir) {
   if (!Cut.cands) { toast('Tap the object or draw a box first'); return; }
   const order = [0, 1, 2].filter(i => Cut.cands[i].a > 0).sort((a, b) => Cut.cands[a].a - Cut.cands[b].a);
@@ -1188,9 +1285,9 @@ function cutUndo() {
   else if (h.t === 'pick') { Cut.pick = h.prev; rebuildMask(); drawCut(); }
 }
 const brushR = () => Cut.src.width * (+$('#cutBrush').value) / 200;
-async function openCut(srcCanvas, firstPt, full) {
+async function openCut(srcCanvas, firstPt, full, embKey) {
   const tok = ++Cut.token;
-  Object.assign(Cut, { full: full || null, srcData: null, samCv: null, samKey: null, src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
+  Object.assign(Cut, { embKey: embKey || null, prev: null, full: full || null, srcData: null, samCv: null, samKey: null, src: srcCanvas, pts: [], rect: null, rectPt: null, cands: null, pick: null, strokes: [], hist: [], maskCv: null, box: null, inputs: null, emb: null, drag: null, hover: null });
   setCutMode('add');
   const cc = $('#cutCv'); cc.width = srcCanvas.width; cc.height = srcCanvas.height;
   $('#cutName').value = ''; $('#cutTags').value = ''; $('#cutModal').hidden = false;
@@ -1232,6 +1329,7 @@ $('#cutTight').addEventListener('input', () => { if (Cut.src) { rebuildMask(); d
     if (!e.isPrimary) return;
     e.preventDefault(); try { cc.setPointerCapture(e.pointerId); } catch (err) {}
     const p = at(e);
+    hoverGen++; clearTimeout(hoverT); Cut.prev = null;
     if (Cut.mode === 'add' || Cut.mode === 'sub') { Cut.pts.push({ ...p, l: Cut.mode === 'add' ? 1 : 0 }); Cut.hist.push({ t: 'pt' }); queueDecode(); return; }
     if (Cut.mode === 'box') { Cut.drag = { t: 'box', a: p, b: p }; drawCut(); return; }
     const s = { add: Cut.mode === 'paint', r: brushR(), pts: [p] };
@@ -1248,6 +1346,7 @@ $('#cutTight').addEventListener('input', () => { if (Cut.src) { rebuildMask(); d
     if (!e.isPrimary) return;
     const p = at(e); Cut.hover = e.pointerType === 'mouse' ? p : null;
     const d = Cut.drag;
+    if (!d && Cut.hover) hoverPreview(p);
     if (d && d.t === 'box') d.b = p;
     else if (d && d.t === 'brush') { const s = d.s, last = s.pts[s.pts.length - 1]; s.pts.push(p);
       if (s.smart) { smartSeg(Cut.live.data, s, last, p); Cut.maskCv.getContext('2d').putImageData(Cut.live, 0, 0); } else paintSeg(Cut.maskCv.getContext('2d'), s, last, p); if (s.add) Cut.box = Cut.box || { x0: 0, y0: 0, x1: 1, y1: 1 }; }
@@ -1266,7 +1365,7 @@ $('#cutTight').addEventListener('input', () => { if (Cut.src) { rebuildMask(); d
   };
   cc.addEventListener('pointerup', end);
   cc.addEventListener('pointercancel', end);
-  cc.addEventListener('pointerleave', () => { if (Cut.hover) { Cut.hover = null; drawCutSoon(); } });
+  cc.addEventListener('pointerleave', () => { hoverGen++; clearTimeout(hoverT); Cut.prev = null; if (Cut.hover) { Cut.hover = null; drawCutSoon(); } });
 }
 // Full-sharpness sticker: the outline found on the small working copy is laid over the original picture.
 function hiResCut(x0, y0, sw, sh) {
@@ -1309,8 +1408,8 @@ function canvasFromImage(im, max = LOWMEM ? 1024 : 1600) {
   const c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || im.width) * k); c.height = Math.round((im.naturalHeight || im.height) * k);
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { c, k };
 }
-function openCutFromPhoto(p) {
-  const im = IMG.get(S.bg.img); if (!im) { toast('Open a photo first'); return; }
+// The working copy the cut-out tool looks at: the photo shrunk, and turned the same way as on the canvas.
+function photoCutCanvas(im) {
   let { c, k } = canvasFromImage(im);
   const a = rad(S.bg.rot || 0);
   if (a) {
@@ -1318,13 +1417,18 @@ function openCutFromPhoto(p) {
     r.width = Math.round(Math.abs(cw * Math.cos(a)) + Math.abs(ch * Math.sin(a))); r.height = Math.round(Math.abs(cw * Math.sin(a)) + Math.abs(ch * Math.cos(a)));
     const rx = r.getContext('2d'); rx.translate(r.width / 2, r.height / 2); rx.rotate(a); rx.drawImage(c, -cw / 2, -ch / 2); c = r;
   }
+  return { c, k };
+}
+function openCutFromPhoto(p) {
+  const im = IMG.get(S.bg.img); if (!im) { toast('Open a photo first'); return; }
+  const { c, k } = photoCutCanvas(im);
   let pt = null;
   if (p) {
     const ix = (p.x - S.bg.x) / S.bg.scale * k + c.width / 2, iy = (p.y - S.bg.y) / S.bg.scale * k + c.height / 2;
     if (ix >= 0 && iy >= 0 && ix < c.width && iy < c.height) pt = { x: ix, y: iy };
   }
   if (navigator.vibrate) navigator.vibrate(20);
-  openCut(c, pt, { im, rot: S.bg.rot || 0 });
+  openCut(c, pt, { im, rot: S.bg.rot || 0 }, ANDROID ? null : photoKey());
 }
 $('#bCutPhoto').onclick = () => openCutFromPhoto(null);
 $('#fCutSrc').onchange = async e => {
