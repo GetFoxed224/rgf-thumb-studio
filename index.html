@@ -62,18 +62,24 @@
         <label class="btn primary">Open photo<input type="file" accept="image/*" id="fPhoto" hidden></label>
         <button class="btn" id="bBlank">Remove photo</button>
         <label class="btn">+ Photo on top<input type="file" accept="image/*" multiple id="fOverlay" hidden></label>
-        <button class="btn" id="bSubject" title="Find the main thing in the photo and make it a sticker">✂ Cut out main subject</button>
+        <button class="btn bgOnly" id="bSubject" title="Find the main thing in the photo and make it a sticker">✂ Cut out main subject</button>
       </div>
-      <label class="row"><span>Back colour</span><input type="color" data-bg="color"></label>
-      <label class="row chk"><span>Gradient back</span><input type="checkbox" data-bg="grad"></label>
-      <label class="row"><span>2nd colour</span><input type="color" data-bg="color2"></label>
+      <!-- Which photo the controls below change: the main (background) photo or a "Photo on top" -->
+      <div id="photoPickBox" hidden>
+        <div class="sub">Which photo?</div>
+        <div class="photoPick" id="photoPick"></div>
+        <p class="note" id="photoPickNote"></p>
+      </div>
+      <label class="row bgOnly"><span>Back colour</span><input type="color" data-bg="color"></label>
+      <label class="row chk bgOnly"><span>Gradient back</span><input type="checkbox" data-bg="grad"></label>
+      <label class="row bgOnly"><span>2nd colour</span><input type="color" data-bg="color2"></label>
       <div class="sub">Position</div>
       <div class="btnRow">
         <button class="btn" id="bFill">Fill</button>
         <button class="btn" id="bFit">Fit</button>
-        <button class="btn toggle" id="bMoveBg">Move photo</button>
+        <button class="btn toggle bgOnly" id="bMoveBg">Move photo</button>
       </div>
-      <label class="row"><span>Zoom</span><input type="range" min="0.1" max="4" step="0.01" data-bg="scale"><output></output></label>
+      <label class="row"><span>Zoom</span><input type="range" min="0.05" max="4" step="0.01" data-bg="scale"><output></output></label>
       <div class="btnRow">
         <button class="btn" id="bTurnL">⟲ Turn left</button>
         <button class="btn" id="bTurnR">Turn right ⟳</button>
@@ -84,10 +90,10 @@
       <label class="row"><span>Brightness</span><input type="range" min="50" max="160" data-bg="bright"><output></output></label>
       <label class="row"><span>Contrast</span><input type="range" min="50" max="170" data-bg="contrast"><output></output></label>
       <label class="row"><span>Colour boost</span><input type="range" min="0" max="250" data-bg="sat"><output></output></label>
-      <label class="row"><span>Blur</span><input type="range" min="0" max="20" step="0.5" data-bg="blur"><output></output></label>
-      <div class="sub">Cut out an object</div>
-      <p class="note">Hold your finger (or mouse) on an object in the photo for about half a second. Or use these:</p>
-      <div class="btnRow">
+      <label class="row bgOnly"><span>Blur</span><input type="range" min="0" max="20" step="0.5" data-bg="blur"><output></output></label>
+      <div class="sub bgOnly">Cut out an object</div>
+      <p class="note bgOnly">Hold your finger (or mouse) on an object in the photo for about half a second. Or use these:</p>
+      <div class="btnRow bgOnly">
         <button class="btn" id="bCutPhoto">Cut out from this photo</button>
         <label class="btn">From another picture<input type="file" accept="image/*" id="fCutSrc" hidden></label>
       </div>

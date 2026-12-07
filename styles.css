@@ -217,3 +217,10 @@ body.dualTools .top,body.dualTools .stage{display:none}
 body.dualTools .layout{display:flex;flex-direction:column;flex:1;min-height:0;height:100%}
 body.dualTools .panel{flex:1;min-height:0;border-left:0;overflow:hidden}
 body.dualTools .tab{padding-bottom:24px}
+
+/* Photo tab: pick which photo the controls change (main photo, Photo 2, Photo 3...) */
+.photoPick{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}
+.photoPick button{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:8px;border:2px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;min-height:44px}
+.photoPick button img{width:48px;height:32px;object-fit:cover;border-radius:4px;background:#000}
+.photoPick button.on{border-color:var(--sel);background:#16335a}
+body.photoLayer #tab-photo .bgOnly{display:none}

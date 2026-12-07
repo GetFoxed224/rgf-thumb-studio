@@ -517,7 +517,16 @@ cv.addEventListener('pointerdown', e => {
   const p = toCanvas(e); ptrs.set(e.pointerId, p); cancelHold();
   if (ptrs.size === 2) { drag = null; startPinch(); return; }
   if (ptrs.size > 2) return;
-  if (S.moveBg) { drag = { m: 'bg', p0: p, x0: S.bg.x, y0: S.bg.y }; return; }
+  if (S.moveBg) {
+    // Tapping a "Photo on top" while Move photo is on picks that photo instead of moving the main one.
+    const h = hitLayer(p);
+    if (h && isPhotoLayer(h)) {
+      S.moveBg = false; select(h.id); drag = { m: 'move', L: h, p0: p, x0: h.x, y0: h.y };
+      toast('Moving ' + photoName(h) + '. Pick "Main photo" in the Photo tab to move the main one again.');
+      return;
+    }
+    drag = { m: 'bg', p0: p, x0: S.bg.x, y0: S.bg.y }; return;
+  }
   const L = selLayer();
   if (L && !L.locked && !L.hidden) {
     const hh = hitHandle(L, p);
@@ -653,12 +662,39 @@ function fieldOwner(el) { return el.closest('.needText') ? 'text' : el.closest('
 function syncFields() {
   const L = selLayer();
   $$('[data-k]').forEach(el => { if (L && fieldOwner(el) === L.type) setVal(el, L[el.dataset.k] ?? (el.dataset.k.startsWith('crop') ? 0 : IMG_DEF[el.dataset.k] ?? TEXT_DEF[el.dataset.k])); });
-  $$('[data-bg]').forEach(el => setVal(el, S.bg[el.dataset.bg]));
+  const T = photoTarget();
+  $$('[data-bg]').forEach(el => { const k = el.dataset.bg; if (T === S.bg) setVal(el, S.bg[k]); else if (k in PHOTO_KEYS) setVal(el, T[k] ?? PHOTO_KEYS[k]); });
+}
+// "Photo on top" layers are Photo 2, Photo 3, ... The Photo tab's controls change whichever photo is picked:
+// the main photo, or the photo layer that is selected.
+const isPhotoLayer = L => !!L && L.type === 'image' && (!!L.photo || ((LIB.find(i => i.id === L.img) || {}).tags || []).includes('photo'));
+const photoLayers = () => S.layers.filter(isPhotoLayer);
+const photoTarget = () => { const L = selLayer(); return isPhotoLayer(L) ? L : S.bg; };
+const photoName = L => 'Photo ' + (photoLayers().indexOf(L) + 2);
+const PHOTO_KEYS = { scale: 1, rot: 0, bright: 100, contrast: 100, sat: 100 };   // controls a photo layer has too
+function renderPhotoPick() {
+  const list = photoLayers(), T = photoTarget();
+  $('#photoPickBox').hidden = !list.length;
+  $('#bBlank').textContent = T === S.bg ? 'Remove photo' : 'Remove this photo';
+  document.body.classList.toggle('photoLayer', T !== S.bg);
+  if (!list.length) return;
+  const box = $('#photoPick'); box.innerHTML = '';
+  const chip = (label, imgId, on, fn) => {
+    const b = document.createElement('button'); if (on) b.className = 'on';
+    const im = imgId && IMG.get(imgId); if (im) { const i = document.createElement('img'); i.src = im.src; i.alt = ''; b.append(i); }
+    b.append(label); b.onclick = fn; box.append(b);
+  };
+  chip('Main photo', S.bg.img, T === S.bg, () => { S.moveBg = !!S.bg.img; select(null); toast(S.bg.img ? 'Main photo picked. Drag or pinch on the picture to move it.' : 'Main photo picked'); });
+  list.forEach(L => chip(photoName(L), L.img, T === L, () => { S.moveBg = false; select(L.id); toast(photoName(L) + ' picked. Drag it on the picture, or use the sliders below.'); }));
+  $('#photoPickNote').textContent = T === S.bg
+    ? 'The controls below change the main photo.' + (S.moveBg ? ' Dragging on the picture moves it.' : ' Tap Move photo to drag it.')
+    : 'The controls below change ' + photoName(T) + '. Drag it on the picture; pinch or use Zoom to size it. Crop, glow and outline are in the Library tab.';
 }
 function syncUI() {
   const L = selLayer();
   document.body.classList.toggle('hasText', !!L && L.type === 'text');
   document.body.classList.toggle('hasImage', !!L && L.type === 'image');
+  renderPhotoPick();
   syncFields();
   if (L && L.type === 'text') $$('[data-s]').forEach(el => setVal(el, { ...BASE, ...L.style }[el.dataset.s]));
   $$('[data-tg]').forEach(b => b.classList.toggle('on', !!(L && L[b.dataset.tg])));
@@ -685,7 +721,11 @@ $$('[data-s]').forEach(el => {
   el.addEventListener('change', commit);
 });
 $$('[data-bg]').forEach(el => {
-  el.addEventListener('input', () => { S.bg[el.dataset.bg] = readVal(el); out(el); requestDraw(); });
+  el.addEventListener('input', () => {
+    const T = photoTarget(), k = el.dataset.bg;
+    if (T !== S.bg && !(k in PHOTO_KEYS)) return;
+    T[k] = readVal(el); out(el); requestDraw();
+  });
   el.addEventListener('change', commit);
 });
 $$('[data-tg]').forEach(b => b.onclick = () => { const L = selLayer(); if (!L || L.type !== 'text') return; L[b.dataset.tg] = !L[b.dataset.tg]; commit(); syncUI(); requestDraw(); });
@@ -814,12 +854,14 @@ async function shrink(blob, max, type, q = 0.93) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
   return new Promise(r => c.toBlob(r, type, q));
 }
-function fitBg(mode) {
-  const im = IMG.get(S.bg.img); if (!im) return;
-  const a = rad(S.bg.rot || 0), iw = Math.abs(im.naturalWidth * Math.cos(a)) + Math.abs(im.naturalHeight * Math.sin(a)), ih = Math.abs(im.naturalWidth * Math.sin(a)) + Math.abs(im.naturalHeight * Math.cos(a));
-  S.bg.scale = +(mode === 'fit' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih)).toFixed(4);
-  S.bg.x = W / 2; S.bg.y = H / 2;
+// Fill = cover the whole thumbnail, Fit = show the whole photo. Works on the main photo or a photo layer.
+function fitPhoto(t, mode) {
+  const im = IMG.get(t.img); if (!im) return;
+  const a = rad(t.rot || 0), iw = Math.abs(im.naturalWidth * Math.cos(a)) + Math.abs(im.naturalHeight * Math.sin(a)), ih = Math.abs(im.naturalWidth * Math.sin(a)) + Math.abs(im.naturalHeight * Math.cos(a));
+  t.scale = +(mode === 'fit' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih)).toFixed(4);
+  t.x = W / 2; t.y = H / 2;
 }
+const fitBg = mode => fitPhoto(S.bg, mode);
 async function setPhoto(file) {
   try {
     const blob = await shrink(file, LOWMEM ? 2560 : 3840, 'image/jpeg');
@@ -832,16 +874,24 @@ async function setPhoto(file) {
 }
 $('#fPhoto').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setPhoto(f); };
 $('#bBlank').onclick = () => {
+  const T = photoTarget();
+  if (T !== S.bg) {
+    const name = photoName(T); S.layers = S.layers.filter(l => l !== T); S.sel = null; commit(); syncUI(); requestDraw();
+    toast(name + ' removed. Undo brings it back.'); return;
+  }
   if (!S.bg.img) { toast('There is no photo to remove'); return; }
   S.bg.img = null; photoBlob = null; S.moveBg = false; commit(); syncUI(); requestDraw();
   toast('Photo removed. Your cut-outs and text stay. Undo brings it back.');
 };
-$('#bFill').onclick = () => { fitBg('fill'); commit(); syncFields(); requestDraw(); };
-const turnBg = d => { S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); clearTimeout(turnBg.t); turnBg.t = setTimeout(preEncodePhoto, 1500); };
+$('#bFill').onclick = () => { fitPhoto(photoTarget(), 'fill'); commit(); syncFields(); requestDraw(); };
+const turnBg = d => {
+  const T = photoTarget();
+  if (T !== S.bg) { T.rot = d == null ? 0 : normAng((T.rot || 0) + d); commit(); syncFields(); requestDraw(); return; }
+  S.bg.rot = d == null ? 0 : normAng((S.bg.rot || 0) + d); fitBg('fill'); commit(); syncFields(); requestDraw(); clearTimeout(turnBg.t); turnBg.t = setTimeout(preEncodePhoto, 1500); };
 $('#bTurnL').onclick = () => turnBg(-90);
 $('#bTurnR').onclick = () => turnBg(90);
 $('#bTurn0').onclick = e => { e.preventDefault(); turnBg(null); };
-$('#bFit').onclick = () => { fitBg('fit'); commit(); syncFields(); requestDraw(); };
+$('#bFit').onclick = () => { fitPhoto(photoTarget(), 'fit'); commit(); syncFields(); requestDraw(); };
 $('#bMoveBg').onclick = () => { S.moveBg = !S.moveBg; if (S.moveBg) S.sel = null; syncUI(); requestDraw(); toast(S.moveBg ? 'Drag / pinch / wheel now moves the photo' : 'Photo locked'); };
 const stage = $('#stage');
 stage.addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('on'); });
@@ -881,6 +931,7 @@ function addImageLayer(it, share) {
   const im = IMG.get(it.id); if (!im) return;
   const s = share ? Math.min(W * share / im.naturalWidth, H * share / im.naturalHeight) : Math.min(W * 0.35 / im.naturalWidth, H * 0.45 / im.naturalHeight);
   const L = { id: uid(), type: 'image', img: it.id, name: it.name, x: W / 2, y: H / 2, scale: +s.toFixed(4), rot: 0, opacity: 1, outline: 0, outlineC: '#ffffff', shadow: 0, flip: false };
+  if (share) { L.photo = true; S.moveBg = false; }   // "Photo on top": Photo 2, 3... in the Photo tab
   S.layers.push(L); select(L.id); commit(); toast('Added. Drag it into place.');
 }
 $('#fLogo').onchange = async e => {
@@ -904,7 +955,8 @@ $('#fOverlay').onchange = async e => {
       addImageLayer(it, 0.5);
     } catch (err) { toast('Could not open ' + f.name); }
   }
-  toast('Photo added on top. Drag, pinch or use the Library tab sliders to crop it.');
+  const last = photoLayers().slice(-1)[0];
+  toast((last ? photoName(last) : 'Photo') + ' added. Drag it on the picture. Pick which photo to change at the top of the Photo tab.');
 };
 function openTagEditor(it) {
   editItem = it; $('#tagImg').src = IMG.get(it.id)?.src || ''; $('#tagName').value = it.name; $('#tagTags').value = (it.tags || []).join(', ');
