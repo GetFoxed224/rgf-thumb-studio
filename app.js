@@ -478,6 +478,21 @@ function requestDraw() {
     miniT = setTimeout(() => { if (mini.offsetParent) { render(mctx, mini.width / W, false); RS = CK; } }, 150);
   });
 }
+// iPhone Safari can throw away the picture's canvas memory (e.g. while the Photos picker is open). The picture
+// then shows only the grey checker behind it. The top-left pixel is always solid once drawn, so check it and
+// rebuild the canvas when it has gone see-through.
+function healCanvas() {
+  if (ROLE === 'tools' && DUAL) return;
+  let blank;
+  try { blank = (ctx.isContextLost && ctx.isContextLost()) || ctx.getImageData(0, 0, 1, 1).data[3] === 0; } catch (e) { blank = true; }
+  if (blank) { const w = cv.width, h = cv.height; cv.width = 1; cv.width = w; cv.height = h; requestDraw(); }
+}
+const healSoon = () => [300, 1200].forEach(t => setTimeout(healCanvas, t));
+cv.addEventListener('contextrestored', () => requestDraw());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { requestDraw(); healSoon(); } });
+window.addEventListener('pageshow', () => { requestDraw(); healSoon(); });
+window.addEventListener('focus', () => { requestDraw(); healSoon(); });
+cv.addEventListener('pointerdown', healCanvas);
 function sizeCanvas() {
   const k = clamp((cv.clientWidth || W) * (window.devicePixelRatio || 1) / W, 0.5, 2);
   const nk = Math.round(k * 20) / 20;
@@ -847,12 +862,17 @@ $('#bSaveStyle').onclick = async () => {
 /* ---------- Photo panel ---------- */
 function blobImg(blob) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
 async function shrink(blob, max, type, q = 0.93) {
-  const bmp = await createImageBitmap(blob);
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  if (k === 1 && blob.type === type) { bmp.close && bmp.close(); return blob; }
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
-  return new Promise(r => c.toBlob(r, type, q));
+  let src, w, h, done;
+  try { src = await createImageBitmap(blob); w = src.width; h = src.height; done = () => src.close && src.close(); }
+  catch (e) { src = await blobImg(blob); w = src.naturalWidth; h = src.naturalHeight; done = () => URL.revokeObjectURL(src.src); }
+  const k = Math.min(1, max / Math.max(w, h));
+  if (k === 1 && blob.type === type) { done(); return blob; }
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); done();
+  const out = await new Promise(r => c.toBlob(r, type, q));
+  c.width = c.height = 0;   // iPhone: give the canvas memory back straight away
+  if (!out) throw new Error('toBlob gave nothing');
+  return out;
 }
 // Fill = cover the whole thumbnail, Fit = show the whole photo. Works on the main photo or a photo layer.
 function fitPhoto(t, mode) {
@@ -868,6 +888,7 @@ async function setPhoto(file) {
     const id = 'photo:' + uid(); IMG.set(id, await blobImg(blob));
     photoBlob = blob; photoId = id; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
     autosave(true);   // the other screen loads the new photo from storage
+    healSoon();
     toast('Photo in. Hold on an object to cut it out.');
     setTimeout(preEncodePhoto, 600);
   } catch (e) { toast('That picture could not be opened.'); }
