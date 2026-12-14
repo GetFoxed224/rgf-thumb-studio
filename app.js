@@ -861,10 +861,33 @@ $('#bSaveStyle').onclick = async () => {
 
 /* ---------- Photo panel ---------- */
 function blobImg(blob) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
+// iPhone HEIC/HEIF photos: Safari reads them itself, Chrome and Android do not.
+// Then the decoder in vendor/ (heic-to, LGPL-3.0) is loaded once, only when needed, and turns the photo into a JPEG.
+let heicLib = null;
+function loadHeic() {
+  return heicLib || (heicLib = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'vendor/heic-to.js';
+    s.onload = () => window.HeicTo ? res(window.HeicTo) : rej(new Error('no HeicTo'));
+    s.onerror = () => { heicLib = null; rej(new Error('HEIC decoder did not load')); };
+    document.head.appendChild(s);
+  }));
+}
+async function looksHeic(blob) {
+  if (/hei[cf]/i.test(blob.type || '') || /\.(heic|heif)$/i.test(blob.name || '')) return true;
+  try { const s = String.fromCharCode(...new Uint8Array(await blob.slice(4, 12).arrayBuffer())); return s.startsWith('ftyp') && /^(hei|hev|mif1|msf1)/.test(s.slice(4)); } catch (e) { return false; }
+}
+async function decodeImage(blob) {
+  try { const b = await createImageBitmap(blob); return { src: b, w: b.width, h: b.height, done: () => b.close && b.close() }; } catch (e) {}
+  try { const i = await blobImg(blob); return { src: i, w: i.naturalWidth, h: i.naturalHeight, done: () => URL.revokeObjectURL(i.src) }; }
+  catch (e) {
+    if (!(await looksHeic(blob))) throw e;
+    toast('Opening iPhone photo (HEIC)…');
+    const H = await loadHeic();
+    return decodeImage(await H({ blob, type: 'image/jpeg', quality: 0.95 }));
+  }
+}
 async function shrink(blob, max, type, q = 0.93) {
-  let src, w, h, done;
-  try { src = await createImageBitmap(blob); w = src.width; h = src.height; done = () => src.close && src.close(); }
-  catch (e) { src = await blobImg(blob); w = src.naturalWidth; h = src.naturalHeight; done = () => URL.revokeObjectURL(src.src); }
+  const { src, w, h, done } = await decodeImage(blob);
   const k = Math.min(1, max / Math.max(w, h));
   if (k === 1 && blob.type === type) { done(); return blob; }
   const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);

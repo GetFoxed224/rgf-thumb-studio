@@ -53,3 +53,6 @@ The first use downloads about 15-40 MB from Hugging Face. After that it is cache
 - The cut-out tool's heavy step runs natively (ONNX Runtime, 64-bit, all CPU cores), because many handhelds have an old 32-bit web engine that runs out of memory.
 - Build: `cd android` then `gradle assembleRelease` (Gradle 9.4+, Android Studio's Java). Output: `android/app/build/outputs/apk/release/`.
 - Signing key: `android/rgf-release.jks` + `android/keystore.properties` (not in git). **Back these up.** Updates to an installed app must be signed with the same key.
+
+## Third-party
+- `vendor/heic-to.js`: [heic-to](https://github.com/hoppergee/heic-to) 1.6.7 with libheif, LGPL-3.0 (see `vendor/heic-to-LICENSE.txt`). Loaded only to open iPhone HEIC photos in browsers that cannot read them.
