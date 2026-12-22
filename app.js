@@ -79,6 +79,8 @@ const PRESETS = [
   P('Electric', { fill: '#ffffff', s1c: '#7a3cff', s1w: 0.05, shc: '#00d0ff', sho: 1, shb: 38 }),
   P('Black Bold', { fill: '#111111', s1c: '#ffffff', s1w: 0.09, sho: 0.5, shb: 16, shy: 6 }),
   P('Ruby Box', { fill: '#ffe9ee', s1w: 0, box: true, bc: '#b3003c', bpad: 0.22, brad: 0.3, sho: 0.5, shb: 14, shy: 6 }),
+  // 2026-12-22: white top line, red bottom line (two-line titles like STICK / SWAP!)
+  P('White over Red', { fill: '#ffffff', grad: true, gsplit: true, fill2: '#e8141c', gradAng: 90, s1c: '#ffffff', s1w: 0.03, s2c: '#000000', s2w: 0.05, sho: 0.6, shb: 18, shy: 8 }),
   P('Banana', { fill: '#fff27a', grad: true, fill2: '#ffc400', s1c: '#3b2a00', s1w: 0.08, dc: '#3b2a00', dw: 4, da: 50 })
 ];
 
@@ -327,7 +329,7 @@ function drawText(c, L) {
   if (o2 > 0) { shOnce(); c.strokeStyle = st.s2c; c.lineWidth = 2 * outer; paint('s'); shDone(); }
   if (o1 > 0) { shOnce(); c.strokeStyle = st.s1c; c.lineWidth = 2 * o1; paint('s'); shDone(); }
   let fs = st.fill;
-  if (st.grad) { const a = rad(st.gradAng), dx = Math.cos(a) * w / 2, dy = Math.sin(a) * h / 2; const gr = c.createLinearGradient(-dx, -dy, dx, dy); gr.addColorStop(0, st.fill); gr.addColorStop(1, st.fill2); fs = gr; }
+  if (st.grad) { const a = rad(st.gradAng), dx = Math.cos(a) * w / 2, dy = Math.sin(a) * h / 2; const gr = c.createLinearGradient(-dx, -dy, dx, dy); if (st.gsplit) { gr.addColorStop(0, st.fill); gr.addColorStop(0.5, st.fill); gr.addColorStop(0.5, st.fill2); gr.addColorStop(1, st.fill2); } else { gr.addColorStop(0, st.fill); gr.addColorStop(1, st.fill2); } fs = gr; }
   shOnce(); c.fillStyle = fs; paint('f'); shDone();
   if (fauxB) { c.strokeStyle = fs; c.lineWidth = sz * 0.04; paint('s'); }
   c.restore();
@@ -1087,6 +1089,36 @@ async function seedShapes2() {
   ];
   for (const [n, t, b] of items.reverse()) await addLibItem(b, n, ['shape', ...t]);
   await DB.put('state', { id: 'seeded2', at: Date.now() });
+}
+
+// Third set (2026-12-22): swooping arrows. Runs once.
+async function seedShapes3() {
+  if (await DB.get('state', 'seeded3')) return;
+  const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.lineJoin = 'round'; x.lineCap = 'round'; fn(x); return new Promise(r => c.toBlob(r, 'image/png')); };
+  // tapered swoop: thin tail, thick end, arrow head; white then black outline like YouTube thumbnails
+  const swoop = (x, col, P) => {
+    const B = (t, i) => (1 - t) ** 3 * P[0][i] + 3 * (1 - t) ** 2 * t * P[1][i] + 3 * (1 - t) * t * t * P[2][i] + t ** 3 * P[3][i];
+    const L = [], R = [], N = 60;
+    for (let k = 0; k <= N; k++) { const t = k / N, px = B(t, 0), py = B(t, 1), e = Math.min(1, t + 0.01), b = Math.max(0, t - 0.01);
+      let tx = B(e, 0) - B(b, 0), ty = B(e, 1) - B(b, 1); const m = Math.hypot(tx, ty) || 1; tx /= m; ty /= m;
+      const w = 10 + 26 * t; L.push([px - ty * w, py + tx * w]); R.push([px + ty * w, py - tx * w]); }
+    const ex = P[3][0], ey = P[3][1]; let tx = P[3][0] - P[2][0], ty = P[3][1] - P[2][1]; const m = Math.hypot(tx, ty); tx /= m; ty /= m;
+    const hw = 95, hl = 130;
+    x.beginPath(); L.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b));
+    x.lineTo(ex - ty * hw, ey + tx * hw); x.lineTo(ex + tx * hl, ey + ty * hl); x.lineTo(ex + ty * hw, ey - tx * hw);
+    for (let i = R.length - 1; i >= 0; i--) x.lineTo(R[i][0], R[i][1]); x.closePath();
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 16; x.shadowOffsetY = 8;
+    x.lineWidth = 36; x.strokeStyle = '#000'; x.stroke(); x.shadowColor = 'transparent';
+    x.lineWidth = 18; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = col; x.fill();
+  };
+  const down = [[110, 40], [30, 300], [170, 400], [360, 400]];
+  const items = [
+    ['Swoop arrow red', ['arrow', 'curve', 'swoop'], await mk(560, 520, x => swoop(x, '#e8141c', down))],
+    ['Swoop arrow yellow', ['arrow', 'curve', 'swoop'], await mk(560, 520, x => swoop(x, '#ffd23f', down))],
+    ['Swoop arrow up red', ['arrow', 'curve', 'swoop'], await mk(560, 520, x => swoop(x, '#e8141c', [[60, 470], [80, 200], [220, 110], [370, 140]]))],
+  ];
+  for (const [n, t, b] of items.reverse()) await addLibItem(b, n, ['shape', ...t]);
+  await DB.put('state', { id: 'seeded3', at: Date.now() });
 }
 
 /* ---------- Hold to cut out (Segment Anything, runs on this device) ---------- */
@@ -1895,7 +1927,7 @@ const appReady = (async function init() {
   try {
     for (const f of await DB.all('fonts')) { try { await addFontFace(f.name, f.blob); } catch (e) {} }
     MYSTYLES = (await DB.all('styles')).sort((a, b) => a.added - b.added);
-    await seedBuiltins(); await seedShapes2();
+    await seedBuiltins(); await seedShapes2(); await seedShapes3();
     await loadLibrary();
     const st = await DB.get('state', 'current');
     if (st) {
