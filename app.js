@@ -414,6 +414,7 @@ function adjustedBg(im, b, dw, dh) {
 function render(c, k, overlay) {
   RS = k;
   c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.filter = 'none'; noShadow(c); c.letterSpacing = '0px';
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';   // big phone photos shrink cleanly (default 'low' loses detail)
   const b = S.bg;
   if (b.grad) { const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, b.color); g.addColorStop(1, b.color2); c.fillStyle = g; } else c.fillStyle = b.color;
   c.fillRect(0, 0, W, H);
@@ -914,7 +915,8 @@ async function setPhoto(file) {
     photoBlob = blob; photoId = id; S.bg.img = id; fitBg('fill'); commit(); syncUI(); requestDraw();
     autosave(true);   // the other screen loads the new photo from storage
     healSoon();
-    toast('Photo in. Hold on an object to cut it out.');
+    { const pi = IMG.get(id), pw = pi.naturalWidth, ph = pi.naturalHeight;
+      toast(Math.max(pw, ph) < 1900 ? `This photo is only ${pw} × ${ph}, so it will look soft. Use the original from the camera, not a copy sent by chat app.` : `Photo in (${pw} × ${ph}). Hold on an object to cut it out.`); }
     setTimeout(preEncodePhoto, 600);
   } catch (e) { toast('That picture could not be opened.'); }
 }
@@ -1795,7 +1797,7 @@ async function makeExport() {
   const res = +$('#exRes').value, k = res / W, fmt = $('#exFmt').value;
   const c = document.createElement('canvas'); c.width = res; c.height = Math.round(H * k);
   render(c.getContext('2d'), k, false); requestDraw();
-  const blob = await new Promise(r => c.toBlob(r, fmt === 'png' ? 'image/png' : 'image/jpeg', 0.92));
+  const blob = await new Promise(r => c.toBlob(r, fmt === 'png' ? 'image/png' : 'image/jpeg', 0.95));
   const name = (($('#exName').value.trim() || 'thumbnail').replace(/[^\w\- ]+/g, '') || 'thumbnail') + '.' + fmt;
   const mb = blob.size / 1048576;
   $('#exInfo').textContent = `${name}: ${c.width}×${c.height}, ${mb.toFixed(2)} MB` + (mb > 2 ? '. That is over 2 MB, which YouTube may refuse. Pick JPG or a smaller size.' : '');
